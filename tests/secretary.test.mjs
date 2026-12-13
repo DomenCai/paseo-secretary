@@ -125,12 +125,12 @@ function language(initial = "zh-CN") {
   };
 }
 
-async function mount(be, element, agents, lang = language()) {
+async function mount(be, element, agents, lang = language(), createNodeMock) {
   const wrap = (el) => h(PluginTranslationProvider, { runtime: lang.runtime },
     h(PluginRpcProvider, { invoke: be.invoke, subscribe: be.subscribe },
       h(PluginClientStateProvider, { source: stateSource(agents) }, el)));
   let view;
-  await act(async () => { view = create(wrap(element)); });
+  await act(async () => { view = create(wrap(element), { createNodeMock }); });
   await flush();
   view.rerender = async (el) => {
     await act(async () => view.update(wrap(el)));
@@ -1003,3 +1003,58 @@ test("主机切换后忽略旧秘书参数，迟到的主机信息不会复活�
   await flush();
   assert.equal(pending.added.item, undefined);
 });
+
+for (const [platform, showEvent, hideEvent] of [
+  ["android", "keyboardDidShow", "keyboardDidHide"],
+  ["ios", "keyboardWillShow", "keyboardWillHide"],
+]) {
+  test(`${platform} 键盘只让出被挡住的区域，系统已缩窗时不重复上移，收起后保留草稿`, async t => {
+    const listeners = new Map();
+    native.Platform.OS = platform;
+    native.Keyboard = {
+      metrics: () => undefined,
+      addListener(name, callback) {
+        listeners.set(name, callback);
+        return { remove: () => listeners.delete(name) };
+      },
+    };
+    t.after(() => { native.Platform.OS = "web"; delete native.Keyboard; });
+    const c = contribute();
+    const be = backend();
+    be.handlers.detail = () => detailB();
+    const { props } = screenProps({ id: "b" }, { layout: { compact: true, platform } });
+    let bottom = 760;
+    const view = await mount(be, h(c.screen.Component, props), undefined, language(), () => ({
+      measureInWindow(callback) { callback(0, 90, 360, bottom - 90); },
+    }));
+    try {
+      const frame = () => {
+        let node = find(view, "消息", "TextInput").parent;
+        while (node && !(node.type === "View" && node.props.onLayout)) node = node.parent;
+        return node;
+      };
+      const inset = () => frame().props.style.paddingBottom;
+      await type(view, "消息", "未发送草稿");
+      const show = screenY => act(async () => {
+        listeners.get(showEvent)({ endCoordinates: { screenY, height: 800 - screenY } });
+      });
+      await show(470);
+      assert.equal(inset(), 290);
+      await show(420);
+      assert.equal(inset(), 340);
+      bottom = 420;
+      await act(async () => frame().props.onLayout());
+      assert.equal(inset(), 0);
+      bottom = 760;
+      await act(async () => frame().props.onLayout());
+      assert.equal(inset(), 340);
+      await act(async () => listeners.get(hideEvent)());
+      assert.equal(inset(), 0);
+      assert.equal(find(view, "消息", "TextInput").props.value, "未发送草稿");
+    } finally {
+      await act(async () => view.unmount());
+      await c.stop();
+    }
+    assert.equal(listeners.size, 0);
+  });
+}

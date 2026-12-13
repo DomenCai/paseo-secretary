@@ -1,7 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useMemo } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 import { Chat } from "./chat";
 import { useDetail, useSecretaries } from "./data";
 import { useT } from "./messages";
@@ -9,7 +9,29 @@ import { SCREEN } from "./model";
 import { CreateSecretary, SettingsView } from "./settings";
 import { Avatar, Badge, Button, Centered, EnvContext, Label, Notice, useEnv, type Env } from "./ui";
 
+// 宿主标题栏和底部安全区不属于插件。按窗口坐标只补偿仍被键盘遮挡的部分。
+function useKeyboardInset() {
+  const frame = useRef<View>(null);
+  const [bottom, setBottom] = useState(0);
+  const [top, setTop] = useState<number>();
+  const measure = () => frame.current?.measureInWindow((_, y, __, height) => setBottom(y + height));
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    setTop(Keyboard.metrics()?.screenY);
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", event => {
+      measure();
+      setTop(event.endCoordinates.screenY);
+    });
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setTop(undefined));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
+  return { frame, onLayout: Platform.OS === "web" ? undefined : measure, inset: top === undefined ? 0 : Math.max(0, bottom - top) };
+}
+
 export function SecretaryScreen({ theme, layout, navigation, host, params: route, openScreen }: PluginScreenProps) {
+  const { frame, onLayout, inset } = useKeyboardInset();
   // 宿主的主机切换器会沿用旧 URL 参数，不能拿另一台主机的秘书 ID 查询。
   const params = route.host && route.host !== host.id ? {} : route;
   const env = useMemo<Env>(() => ({
@@ -18,7 +40,7 @@ export function SecretaryScreen({ theme, layout, navigation, host, params: route
   }), [theme, layout.compact, navigation, openScreen, host.id]);
   return (
     <EnvContext.Provider key={host.id} value={env}>
-      <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+      <View ref={frame} onLayout={onLayout} style={{ flex: 1, paddingBottom: inset, backgroundColor: theme.colors.surface0 }}>
         {params.view === "new"
           ? <CreateSecretary />
           : params.id

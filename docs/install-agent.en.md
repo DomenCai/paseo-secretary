@@ -4,14 +4,14 @@
 
 ## Goal
 
-Install `paseo-secretary` (`0.1.1`) from a local source directory or extracted `.tgz` package directory, confirm it is enabled and running, and hand off UI trust and initial setup to the user.
+Install `paseo-secretary` (`0.1.2`) from a local source directory or extracted `.tgz` package directory, confirm it is enabled and running, and hand off UI trust and initial setup to the user.
 
 ## Rules
 
 - **Confirm the target first**: never modify the daily daemon or install into `~/.paseo` without explicit user approval.
 - **Guard test paths and commands**: use a fresh non-symlinked absolute directory (e.g., `$HOME/paseo-secretary-test`; avoid macOS `/tmp`). Wrap multi-step blocks in a subshell with `set -e` so placeholder paths, existing folders, or empty/invalid `PASEO_TEST_HOME` values abort immediately and never touch `~/.paseo`.
 - **Never mix daily and test commands**: run only the section for the chosen target; never omit or misapply `--home`.
-- **Do not guess remotes or run `npm install`**: use the [versioned GitHub source](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.1.zip) if the user has no local copy. The host supplies runtime dependencies.
+- **Do not guess remotes or run `npm install`**: use the [versioned GitHub source](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.2.zip) if the user has no local copy. The host supplies runtime dependencies.
 - **Never touch secrets or extra permissions**: do not read, enter, or log API keys, do not edit or delete `plugin-data/paseo-secretary/`, and do not enable Standalone API file editing or shell commands.
 - **Report only verified checks**: the sample isolated launch clears env vars and cannot see daily models or credentials; never claim unrun flows passed.
 
