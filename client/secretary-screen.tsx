@@ -1,0 +1,90 @@
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
+import { useMemo } from "react";
+import { Pressable, View } from "react-native";
+import { Chat } from "./chat";
+import { useDetail, useSecretaries } from "./data";
+import { useT } from "./messages";
+import { SCREEN } from "./model";
+import { CreateSecretary, SettingsView } from "./settings";
+import { Avatar, Badge, Button, Centered, EnvContext, Label, Notice, useEnv, type Env } from "./ui";
+
+export function SecretaryScreen({ theme, layout, navigation, params, openScreen }: PluginScreenProps) {
+  const env = useMemo<Env>(() => ({
+    theme, compact: layout.compact, navigation,
+    go: (next) => openScreen({ screenId: SCREEN, params: next }),
+  }), [theme, layout.compact, navigation, openScreen]);
+  return (
+    <EnvContext.Provider value={env}>
+      <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+        {params.view === "new"
+          ? <CreateSecretary />
+          : params.id
+            // 按秘书 ID 重建整棵视图，草稿、引用、附件和请求结果都不会串到另一位秘书。
+            ? <SecretaryView key={params.id} id={params.id} settings={params.view === "settings"} />
+            : <Home />}
+      </View>
+    </EnvContext.Provider>
+  );
+}
+
+function SecretaryView({ id, settings }: { id: string; settings: boolean }) {
+  const { go } = useEnv();
+  const { t } = useT();
+  const state = useDetail(id);
+  const { detail, error } = state;
+  if (!detail) {
+    if (!error) return <Loading />;
+    return (
+      <Centered>
+        <Notice text={t("home.openFailed", { message: error })} />
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button label={t("common.retry")} icon="RefreshCw" onPress={state.refresh} />
+          <Button kind="ghost" label={t("home.backToList")} onPress={() => go({})} />
+        </View>
+      </Centered>
+    );
+  }
+  return settings ? <SettingsView key={detail.secretary.id} detail={detail} /> : <Chat state={state} detail={detail} />;
+}
+
+function Home() {
+  const { theme, compact, go } = useEnv();
+  const { items, error, refresh } = useSecretaries();
+  const { t } = useT();
+  if (!items) {
+    if (!error) return <Loading />;
+    return (
+      <Centered>
+        <Notice text={t("home.loadFailed", { message: error })} />
+        <Button label={t("common.retry")} icon="RefreshCw" onPress={refresh} />
+      </Centered>
+    );
+  }
+  if (items.length === 0) return <CreateSecretary intro />;
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? 16 : 32, alignItems: "center" }}>
+      <View style={{ width: "100%", maxWidth: 720, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <View style={{ flex: 1 }}><Label tone="fg" size="xl" bold>{t("app.name")}</Label></View>
+          <Button icon="Plus" label={t("app.newSecretary")} onPress={() => go({ view: "new" })} />
+        </View>
+        {error && <Notice text={t("home.refreshFailed", { message: error })} />}
+        {items.map((s) => (
+          <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={t("home.open", { name: s.name })} onPress={() => go({ id: s.id })}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 10, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
+            <Avatar name={s.name} avatar={s.avatar} size={36} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Label tone="fg" size="base" bold>{s.name}</Label>
+              <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                {s.attention > 0 && <Badge label={t("home.hasDecisions")} tone="warning" />}
+                {s.unread > 0 && <Badge label={t("home.hasResults")} tone="success" />}
+                {s.running > 0 && <Badge label={t("home.hasRunning")} tone="accent" />}
+              </View>
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}

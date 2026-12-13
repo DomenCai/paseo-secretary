@@ -1,0 +1,14 @@
+{
+  "id": "paseo-secretary",
+  "name": "Paseo Secretary",
+  "description": "Create dedicated secretaries for your projects, delegate tasks in Paseo workspaces, and follow progress and results in one conversation.",
+  "requirements": {
+    "paseo": ">=0.21.1"
+  },
+  "icon": "assets/icon.png",
+  "translations": {
+    "zh": {
+      "description": "为项目创建专属秘书，在独立对话中派发任务，并跟进 Paseo 工作区的进展与成果。"
+    }
+  }
+}
