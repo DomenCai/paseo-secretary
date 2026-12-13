@@ -4,14 +4,14 @@
 
 ## Goal
 
-Install `paseo-secretary` (`0.1.0-rc.1`) from a local source directory or extracted `.tgz` package directory, confirm it is enabled and running, and hand off UI trust and initial setup to the user.
+Install `paseo-secretary` (`0.1.1`) from a local source directory or extracted `.tgz` package directory, confirm it is enabled and running, and hand off UI trust and initial setup to the user.
 
 ## Rules
 
 - **Confirm the target first**: never modify the daily daemon or install into `~/.paseo` without explicit user approval.
 - **Guard test paths and commands**: use a fresh non-symlinked absolute directory (e.g., `$HOME/paseo-secretary-test`; avoid macOS `/tmp`). Wrap multi-step blocks in a subshell with `set -e` so placeholder paths, existing folders, or empty/invalid `PASEO_TEST_HOME` values abort immediately and never touch `~/.paseo`.
 - **Never mix daily and test commands**: run only the section for the chosen target; never omit or misapply `--home`.
-- **Do not guess remotes or run `npm install`**: use the [versioned GitHub source](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.0-rc.1.zip) if the user has no local copy. The host supplies runtime dependencies.
+- **Do not guess remotes or run `npm install`**: use the [versioned GitHub source](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.1.zip) if the user has no local copy. The host supplies runtime dependencies.
 - **Never touch secrets or extra permissions**: do not read, enter, or log API keys, do not edit or delete `plugin-data/paseo-secretary/`, and do not enable Standalone API file editing or shell commands.
 - **Report only verified checks**: the sample isolated launch clears env vars and cannot see daily models or credentials; never claim unrun flows passed.
 
@@ -126,7 +126,7 @@ Install `paseo-secretary` (`0.1.0-rc.1`) from a local source directory or extrac
 Report what you verified and give the user the minimal next steps (the plugin UI follows Paseo's display language—Chinese for Chinese locales and English otherwise):
 
 1. **Allow the plugin**: in Paseo Web, verify the host and **allow Paseo Secretary**.
-2. **Create a secretary**: click **Paseo Secretary** in the sidebar → on **New secretary**, enter a **Name** and choose what it **Runs on**:
+2. **Create a secretary**: choose **New secretary** next to the target host in the sidebar. Enter a **Name** and choose what it **Runs on**.
    - **Paseo Coding Agent**: requires a provider supporting both `appendSystemPrompt` and `tools` injection (e.g., signed-in **Codex**). **Warn the user: Paseo 0.21.1's built-in `pi` does not support tool injection (listed as `pi (Worker only)` and blocked from saving) and cannot run as a Coding Agent secretary**—click **Use Standalone API** → **Import from PI** instead, or keep `pi` as a delegated worker. Copilot in Paseo 0.21.1 cannot append the secretary prompt and is also limited to Worker use. Custom providers must support both capabilities.
    - **Standalone API**: supports **OpenAI Chat Completions**, **OpenAI Responses**, **Anthropic Messages**, or **Import from PI**—standard auth only, no `!` credential commands, OAuth, or arbitrary headers. Note that an isolated test instance has no daily credentials and needs a test model configured separately to chat.
 3. **Link projects & note limits**: click **Settings** at top right to link projects. Remind the user:

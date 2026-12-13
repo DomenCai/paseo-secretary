@@ -9,13 +9,15 @@ import { SCREEN } from "./model";
 import { CreateSecretary, SettingsView } from "./settings";
 import { Avatar, Badge, Button, Centered, EnvContext, Label, Notice, useEnv, type Env } from "./ui";
 
-export function SecretaryScreen({ theme, layout, navigation, params, openScreen }: PluginScreenProps) {
+export function SecretaryScreen({ theme, layout, navigation, host, params: route, openScreen }: PluginScreenProps) {
+  // 宿主的主机切换器会沿用旧 URL 参数，不能拿另一台主机的秘书 ID 查询。
+  const params = route.host && route.host !== host.id ? {} : route;
   const env = useMemo<Env>(() => ({
     theme, compact: layout.compact, navigation,
-    go: (next) => openScreen({ screenId: SCREEN, params: next }),
-  }), [theme, layout.compact, navigation, openScreen]);
+    go: (next) => openScreen({ screenId: SCREEN, params: { ...next, host: host.id } }),
+  }), [theme, layout.compact, navigation, openScreen, host.id]);
   return (
-    <EnvContext.Provider value={env}>
+    <EnvContext.Provider key={host.id} value={env}>
       <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
         {params.view === "new"
           ? <CreateSecretary />

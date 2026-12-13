@@ -8,7 +8,7 @@ The plugin UI follows Paseo's display language (Chinese for Chinese locales and 
 
 - Requires Paseo **0.21.1 or later** with plugins enabled. Runtime dependencies are supplied by the host, so no `npm install` is needed.
 - Install from a local source directory or an extracted `.tgz` package directory, then allow **Paseo Secretary** when prompted in Paseo Web.
-- Click **Paseo Secretary** in the sidebar to create your first secretary, then optionally link projects and adjust preferences on its settings page.
+- Choose **New secretary** next to a host in the sidebar. Each host lists its own secretaries. Click a name to open that chat.
 - See the [illustrated installation guide](docs/install-guide.en.md) or the [coding agent install manual](docs/install-agent.en.md) for step-by-step instructions, including isolated test setups.
 
 ## Models and modes

@@ -2,7 +2,7 @@
 
 This guide walks you through installing **Paseo Secretary** and completing initial setup in about 5–10 minutes. Commands and screenshots are based on macOS. To have a coding agent install it for you, send it the [agent install manual](install-agent.en.md). 中文版：[install-guide.md](install-guide.md)。
 
-> **Note:** Version `0.1.0-rc.1` is not published to the official Paseo plugin registry yet. Install it from a **local source directory** or an **extracted `.tgz` package directory** you already have. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales), while your messages, project names, and model replies stay in their original language.
+> **Note:** Version `0.1.1` is not published to the official Paseo plugin registry yet. Install it from a **local source directory** or an **extracted `.tgz` package directory** you already have. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales), while your messages, project names, and model replies stay in their original language.
 
 ## What Paseo Secretary does
 
@@ -32,11 +32,11 @@ If older than `0.21.1`, update Paseo first.
 
 Runtime dependencies are provided by the Paseo host—you **do not** need to run `npm install`.
 
-- **Source directory**: download the [GitHub source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.0-rc.1.zip), extract it and note the folder path.
+- **Source directory**: download the [GitHub source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.1.zip), extract it and note the folder path.
 - **`.tgz` archive**: extract it into a new folder and open the extracted root (usually `paseo-secretary-pkg/package`):
 
   ```sh
-  mkdir paseo-secretary-pkg && tar -xzf paseo-secretary-0.1.0-rc.1.tgz -C paseo-secretary-pkg
+  mkdir paseo-secretary-pkg && tar -xzf paseo-secretary-0.1.1.tgz -C paseo-secretary-pkg
   ```
 
 Confirm the root directory contains `paseo-plugin.json`, `index.client.tsx`, and `index.server.ts`.
@@ -134,7 +134,7 @@ Paseo 0.21.1 shows the default English description for locally installed plugins
 
 ## Step 2: Create your first secretary
 
-Click **Paseo Secretary** in the left sidebar to open the **New secretary** page. After creating your first secretary, each secretary appears by name in the sidebar above **New secretary**.
+In the sidebar, choose **New secretary** next to a host. Each connected host that has the plugin installed and allowed shows its own list. If two hosts share a name, the last four characters of the host ID appear beside it. Selecting a secretary opens its chat on that host. On phones, expand **Plugins** in the menu.
 
 You only need a **Name** (e.g., `Work` or `Personal`) and what it **Runs on** to start; avatar, description, projects, and preferences can be added later in Settings.
 

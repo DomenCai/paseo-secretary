@@ -2,7 +2,7 @@
 
 这篇教程一步一步带你装好 **Paseo Secretary** 并完成首次配置，大约需要 5–10 分钟。截图与命令以 macOS 为例。想让 coding agent 代装，把 [agent 安装手册](install-agent.md) 发给它即可。English: [install-guide.en.md](install-guide.en.md).
 
-> 当前版本（`0.1.0-rc.1`）尚未上架 Paseo 官方插件注册表，请使用你已获得的**本地源码目录**或**已下载的 `.tgz` 安装包解压目录**安装。插件界面会跟随 Paseo 当前语言自动切换（中文及地区变体显示中文，其余语言显示英文）；你的消息、项目名与模型回答保持原文。
+> 当前版本（`0.1.1`）尚未上架 Paseo 官方插件注册表，请使用你已获得的**本地源码目录**或**已下载的 `.tgz` 安装包解压目录**安装。插件界面会跟随 Paseo 当前语言自动切换（中文及地区变体显示中文，其余语言显示英文）；你的消息、项目名与模型回答保持原文。
 
 ## Paseo Secretary 能做什么
 
@@ -32,11 +32,11 @@ paseo --version
 
 插件运行依赖由 Paseo 宿主提供，**不需要**在插件目录里运行 `npm install`。
 
-- **本地源码目录**：下载 [GitHub 源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.0-rc.1.zip)，解压并记下目录路径。
+- **本地源码目录**：下载 [GitHub 源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.1.zip)，解压并记下目录路径。
 - **`.tgz` 安装包**：解压到新目录，然后进入解压后的根目录（通常为 `paseo-secretary-pkg/package`）：
 
   ```sh
-  mkdir paseo-secretary-pkg && tar -xzf paseo-secretary-0.1.0-rc.1.tgz -C paseo-secretary-pkg
+  mkdir paseo-secretary-pkg && tar -xzf paseo-secretary-0.1.1.tgz -C paseo-secretary-pkg
   ```
 
 确认根目录内包含 `paseo-plugin.json`、`index.client.tsx` 和 `index.server.ts`。
@@ -134,7 +134,7 @@ Paseo 0.21.1 的「已安装」列表会显示本地插件的默认英文简介�
 
 ## 第二步：新建第一位秘书
 
-点击 Paseo 左侧边栏的 **Paseo Secretary**，进入 **新建秘书** 页面。第一位秘书创建后，侧栏会按名称列出每位秘书，并在下方显示 **新建秘书**。
+在侧栏找到目标主机，点击旁边的 **新建秘书**。手机上先打开菜单，展开 **插件**。已连接、安装并允许加载插件的主机会分别列出各自的秘书。主机同名时会附上主机 ID 末四位，点秘书名直接进入所属主机的对话。
 
 新建时只需填 **名称**（如 `Work`、`Personal`）和 **运行方式**，其余项之后在设置里补。
 

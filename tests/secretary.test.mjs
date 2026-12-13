@@ -23,15 +23,17 @@ const ui = new Proxy({ Modal }, {
 });
 const native = { View: "View", Text: "Text", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", Platform: { OS: "web" } };
 
-function loadClient() {
+function loadClient(hosts) {
   const filename = "dist/client.js";
   const evaluate = runInThisContext(readFileSync(filename, "utf8"), { filename });
-  return evaluate((id) => (id === "react-native" ? native : id === "@getpaseo/plugin/client/ui" ? ui : require(id))).default;
+  return evaluate((id) => (id === "react-native" ? native : id === "@getpaseo/plugin/client/ui" ? ui :
+    id === "@getpaseo/plugin/client" ? { ...require(id), useHosts: () => hosts } : require(id))).default;
 }
 
-function contribute() {
+function contribute(serverId = "h", hosts = [], list = async () => ({ self: { serverId } })) {
   const added = {};
-  const stop = loadClient()({
+  const stop = loadClient(hosts)({
+    paseo: { hosts: { list } },
     addScreen(value) {
       added.screen = value;
       return () => { added.screen = undefined; };
@@ -41,7 +43,7 @@ function contribute() {
       return () => { added.item = undefined; };
     },
   });
-  return { ...added, stop, added };
+  return { ...added, get item() { return added.item; }, stop, added };
 }
 
 // 模拟插件服务端：请求按共享契约校验，订阅事件由测试手动推送。
@@ -210,21 +212,17 @@ function screenProps(params, extra = {}) {
 
 test("侧栏列出多位秘书和新建入口，变更事件后刷新；注销时移除贡献", async () => {
   const c = contribute();
+  await flush();
   const titles = language();
   assert.equal(titles.runtime.resolve(c.item.title), "Paseo Secretary");
   assert.equal(titles.runtime.resolve(c.screen.title), "Paseo Secretary");
   const be = backend();
   let list = [];
   be.handlers.list = () => list;
-  const opened = [];
-  const props = (currentScreen) => ({ theme, currentScreen, openScreen: (i) => opened.push(i) });
-  const view = await mount(be, h(c.item.Component, props(null)));
-
-  let rows = view.root.findAllByType("SidebarRow");
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].props.label, "Paseo Secretary");
-  await act(async () => rows[0].props.onPress());
-  assert.deepEqual(opened.at(-1), { screenId: c.screen.id, params: { view: "new" } });
+  const { props, opened } = screenProps({});
+  const view = await mount(be, h(c.item.Component, { ...props, currentScreen: null }));
+  await press(view, "本机 · 新建秘书");
+  assert.deepEqual(opened.at(-1), { screenId: c.screen.id, params: { view: "new", host: "h" } });
 
   list = [
     { id: "a", name: "Work", avatar: "", revision: 1, attention: now, running: now, unread: 0 },
@@ -232,14 +230,11 @@ test("侧栏列出多位秘书和新建入口，变更事件后刷新；注销�
   ];
   await act(async () => be.emit("a"));
   await flush();
-  await view.rerender(h(c.item.Component, props({ screenId: c.screen.id, params: { id: "a" } })));
-  rows = view.root.findAllByType("SidebarRow");
-  assert.deepEqual(rows.map((r) => r.props.label), ["Work", "Personal", "新建秘书"]);
-  assert.equal(rows[0].props.active, true);
-  assert.ok(rows[0].props.trailing, "有待决定时显示状态点");
-  assert.equal(rows[1].props.trailing, undefined);
-  await act(async () => rows[1].props.onPress());
-  assert.deepEqual(opened.at(-1), { screenId: c.screen.id, params: { id: "b" } });
+  await view.rerender(h(c.item.Component, { ...props, currentScreen: { screenId: c.screen.id, params: { id: "a" } } }));
+  assert.equal(find(view, "本机 · Work").props.accessibilityState.selected, true);
+  assert.ok(output(view).includes(theme.colors.statusWarning));
+  await press(view, "本机 · Personal");
+  assert.deepEqual(opened.at(-1), { screenId: c.screen.id, params: { id: "b", host: "h" } });
 
   await act(async () => view.unmount());
   await c.stop();
@@ -270,7 +265,7 @@ test("新建秘书只填名称和模型，其余使用默认值；API 模式空�
       projects: [], preferences: "", idleHours: 24, archiveHours: 72, maxRounds: 3, deadlock: "ask", instruction: "",
     },
   });
-  assert.deepEqual(s.opened.at(-1), { screenId: c.screen.id, params: { id: "new-1" } });
+  assert.deepEqual(s.opened.at(-1), { screenId: c.screen.id, params: { id: "new-1", host: "h" } });
 
   // API 模式：本机地址可不填密钥，空密钥不发送；默认禁写、禁 Shell。
   await act(async () => view.unmount());
@@ -743,7 +738,7 @@ test("设置页可确认和撤销聊天中的配置变更；空项目时对话�
   const view = await mount(be, h(c.screen.Component, chat.props));
   assert.ok(output(view).includes("尚未关联项目"));
   await press(view, "关联项目");
-  assert.deepEqual(chat.opened.at(-1).params, { id: "b", view: "settings" });
+  assert.deepEqual(chat.opened.at(-1).params, { id: "b", view: "settings", host: "h" });
   await act(async () => view.unmount());
 
   const view2 = await mount(be, h(c.screen.Component, screenProps({ id: "b", view: "settings" }).props));
@@ -823,8 +818,8 @@ test("界面语言：中文（含 zh-TW）显示中文，其他语言回落英�
   const be = backend();
   be.handlers.list = () => [];
   const opened = [];
-  const view = await mount(be, h(c.item.Component, { theme, currentScreen: null, openScreen: (i) => opened.push(i) }), undefined, language("en"));
-  assert.equal(view.root.findByType("SidebarRow").props.label, "Paseo Secretary");
+  const view = await mount(be, h(c.item.Component, { ...screenProps({}).props, currentScreen: null, openScreen: (i) => opened.push(i) }), undefined, language("en"));
+  assert.ok(has(view, "本机 · New secretary"));
   await act(async () => view.unmount());
   await c.stop();
 });
@@ -930,4 +925,81 @@ test("文案资源：中英文 key 完整对应，占位符一致", async () => 
     const source = en.get(key) ?? en.get(`${base(key)}_other`);
     assert.equal(names(value), names(source), `占位符不一致：${key}`);
   }
+});
+
+for (const source of ["Codex", "PI", "empty"]) {
+  test("手机独立弹层能渲染模型列表与空态：" + source, async () => {
+    const c = contribute();
+    const be = backend();
+    const models = Array.from({ length: 9 }, (_, i) => ({ id: "m" + i, label: "Model " + i, thinking: [] }));
+    be.handlers.providers = () => [{ id: "codex", label: "Codex" }];
+    be.handlers.models = () => ({ models, modes: [] });
+    be.handlers.piModels = () => source === "empty" ? [] : models.map(m => ({
+      kind: "api", provider: "local", protocol: "openai", model: m.id, label: m.label,
+      baseUrl: "http://localhost:8080", write: false, shell: false,
+    }));
+    const s = screenProps({ view: "new" }, { layout: { compact: true, platform: "android" } });
+    const view = await mount(be, h(c.screen.Component, s.props));
+    let sheet;
+    try {
+      if (source === "Codex") {
+        await press(view, "Provider");
+        await press(view, "Codex");
+        await press(view, "模型");
+      } else {
+        await press(view, "独立 API");
+        await press(view, "从 PI 导入");
+      }
+      // 手机用独立的 Portal 绘制内容，只恢复 SDK 上下文。
+      sheet = await mount(be, view.root.findByType("ModalContent").props.children);
+      if (source === "empty") {
+        assert.match(output(sheet), /本机 PI 暂无已配置的模型/);
+      } else {
+        assert.ok(sheet.root.findByType("TextInput"));
+        await press(sheet, "Model 8");
+        if (source === "Codex") assert.match(output(view), /Model 8/);
+        else assert.equal(find(view, "模型 ID", "TextInput").props.value, "m8");
+      }
+    } finally {
+      await act(async () => { sheet?.unmount(); view.unmount(); });
+      await c.stop();
+    }
+  });
+}
+
+test("多个同名 Host 各自注册入口，点同名秘书时保留各自的导航和身份", async () => {
+  const hosts = ["srv_A123", "srv_a123"].map(serverId => ({ serverId, label: "Mac" }));
+  const ids = new Set();
+  for (const { serverId } of hosts) {
+    const c = contribute(serverId, hosts);
+    const be = backend();
+    be.handlers.list = () => [{ id: "work", name: "Work", avatar: "", revision: 1, attention: 0, running: 0, unread: 0 }];
+    const { props, opened } = screenProps({}, { host: { id: serverId, label: "Mac" }, layout: { compact: true, platform: "android" } });
+    await flush();
+    assert.match(c.item.id, /^[a-z][a-z0-9-]*$/);
+    ids.add(c.item.id);
+    const view = await mount(be, h(c.item.Component, { ...props, currentScreen: null }));
+    await press(view, "Mac · " + serverId.slice(-4) + " · Work");
+    assert.deepEqual(opened, [{ screenId: c.screen.id, params: { host: serverId, id: "work" } }]);
+    await act(async () => view.unmount());
+    await c.stop();
+  }
+  assert.equal(ids.size, 2);
+});
+
+test("主机切换后忽略旧秘书参数，迟到的主机信息不会复活已卸载的入口", async () => {
+  const c = contribute();
+  const be = backend();
+  be.handlers.list = () => [{ id: "b", name: "Personal", avatar: "", revision: 1, attention: 0, running: 0, unread: 0 }];
+  const view = await mount(be, h(c.screen.Component, screenProps({ host: "other", id: "a", view: "settings" }).props));
+  assert.match(output(view), /Personal/);
+  assert.equal(be.of("detail").length, 0);
+  await act(async () => view.unmount());
+  await c.stop();
+  const delayed = Promise.withResolvers();
+  const pending = contribute("h", [], () => delayed.promise);
+  await pending.stop();
+  delayed.resolve({ self: { serverId: "h" } });
+  await flush();
+  assert.equal(pending.added.item, undefined);
 });

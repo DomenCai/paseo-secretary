@@ -8,7 +8,7 @@ Paseo Secretary 为 Paseo 提供多项目工作秘书。你可以按用途创建
 
 - 需要 **Paseo 0.21.1 或更新版本**并开启插件功能。运行依赖由宿主提供，不需要运行 `npm install`。
 - 从本地源码目录或已解压的 `.tgz` 目录安装；在 Paseo Web 打开时按提示允许 **Paseo Secretary**。
-- 点击侧栏 **Paseo Secretary** 新建第一位秘书，之后可在设置页关联项目和调整偏好。
+- 侧栏按主机列出秘书。点击目标主机旁的 **新建秘书** 创建，点击秘书名进入对话。
 - 详细步骤（含独立测试实例与排错）见[图文安装教程](docs/install-guide.md)或[代装 agent 手册](docs/install-agent.md)。
 
 ## 模型与运行方式

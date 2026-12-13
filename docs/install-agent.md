@@ -4,14 +4,14 @@
 
 ## 目标
 
-从本地源码目录或已解压 `.tgz` 包目录安装 `paseo-secretary`（`0.1.0-rc.1`），确认启用并运行，然后把 UI 允许插件与首次配置步骤交回用户。
+从本地源码目录或已解压 `.tgz` 包目录安装 `paseo-secretary`（`0.1.1`），确认启用并运行，然后把 UI 允许插件与首次配置步骤交回用户。
 
 ## 执行规则
 
 - **先确认目标再动手**：未获用户明确同意，严禁修改日常 daemon 或向 `~/.paseo` 安装。
 - **测试目录守护**：独立测试目录使用非符号链接的全新专用绝对路径（如 `$HOME/paseo-secretary-test`，避开 macOS `/tmp`）；命令包在子 shell 中配合 `set -e`，校验 `PASEO_TEST_HOME` 非空、绝对路径、不覆盖已有目录且不指向 `~/.paseo`。
 - **绝不混用日常与测试命令**：按目标只执行对应章节命令，不要在日常宿主上漏加或错加 `--home`。
-- **不猜远端、不跑 `npm install`**：没有本地副本时可下载 [GitHub 版本源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.0-rc.1.zip) 并解压，运行依赖由宿主提供。
+- **不猜远端、不跑 `npm install`**：没有本地副本时可下载 [GitHub 版本源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.1.zip) 并解压，运行依赖由宿主提供。
 - **不碰密钥与私有权限**：不要代填/读取/记录 API Key，不改动 `plugin-data/paseo-secretary/`，不擅自勾选「允许修改文件」或「允许执行 Shell 命令」。
 - **诚实汇报**：只汇报实际运行过的验证；隔离实例清空环境变量后看不到日常模型与凭据，未实测的对话或审批流程不要报成已通过。
 
@@ -126,7 +126,7 @@
 向用户汇报实际安装结果，并给出下一步最小操作（插件界面随 Paseo 语言自动切换中文或英文）：
 
 1. **允许插件**：Web 访问时先核对主机并**允许 Paseo Secretary**。
-2. **新建秘书**：侧栏点 **Paseo Secretary** 进入 **新建秘书**，填 **名称** 并选 **运行方式**：
+2. **新建秘书**。在侧栏找到目标主机，点旁边的 **新建秘书**，填写 **名称** 并选择 **运行方式**。
    - **Paseo Coding Agent**：须选同时支持 `appendSystemPrompt` 与 `tools` 注入的 Provider（例如已登录的 **Codex**）。**提醒用户：Paseo 0.21.1 默认内置 `pi` 不支持工具注入，列表会标为 `pi（仅可作 Worker）` 且无法保存**；要复用 PI 模型请点 **改用独立 API** → **从 PI 导入**，`pi` 可用作 Worker。Paseo 0.21.1 的 Copilot 不支持追加秘书提示词，也只能用作 Worker。自定义 Provider 需同时支持上述两项能力。
    - **独立 API**：支持 **OpenAI Chat Completions**、**OpenAI Responses**、**Anthropic Messages**，或点 **从 PI 导入**（仅标准认证，不执行 `!` 命令、不支持 OAuth 或自定义请求头）。独立测试实例清空了环境，如需对话须另配测试模型。
 3. **关联项目与边界提醒**：对话页点右上角 **设置** 关联项目。提醒用户：

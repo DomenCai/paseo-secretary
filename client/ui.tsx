@@ -225,7 +225,8 @@ export function Picker({ title, open, items, onPick, onClose, empty, selected, f
   title: string; open: boolean; items: PickItem[]; onPick(id: string): void; onClose(): void;
   empty?: string; selected?: string[]; footer?: ReactNode;
 }) {
-  const { theme } = useEnv();
+  const env = useEnv();
+  const { theme } = env;
   const { t } = useT();
   const c = theme.colors;
   const [query, setQuery] = useState("");
@@ -234,27 +235,30 @@ export function Picker({ title, open, items, onPick, onClose, empty, selected, f
   return (
     <Modal title={title} open={open} onOpenChange={(next) => !next && onClose()}>
       <Modal.Content contentContainerStyle={{ padding: 16, gap: 8 }}>
-        {items.length > 8 && <Input label={t("common.filterLabel", { title })} placeholder={t("common.filter")} value={query} onChangeText={setQuery} />}
-        {shown.length === 0 && <Label>{empty ?? t("common.noOptions")}</Label>}
-        {shown.map((item) => {
-          const on = selected?.includes(item.id);
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={item.label}
-              onPress={() => onPick(item.id)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: on ? c.surface2 : "transparent" }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.foreground, fontSize: fonts(theme).base }}>{item.label}</Text>
-                {item.detail ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: fonts(theme).sm }}>{item.detail}</Text> : null}
-              </View>
-              {on && <Icon name="Check" size={16} color={c.accent} />}
-            </Pressable>
-          );
-        })}
-        {footer}
+        {/* 手机弹层在独立的 Portal 内，宿主只会恢复 SDK 自带的上下文。 */}
+        <EnvContext.Provider value={env}>
+          {items.length > 8 && <Input label={t("common.filterLabel", { title })} placeholder={t("common.filter")} value={query} onChangeText={setQuery} />}
+          {shown.length === 0 && <Label>{empty ?? t("common.noOptions")}</Label>}
+          {shown.map((item) => {
+            const on = selected?.includes(item.id);
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                onPress={() => onPick(item.id)}
+                style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: on ? c.surface2 : "transparent" }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.foreground, fontSize: fonts(theme).base }}>{item.label}</Text>
+                  {item.detail ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: fonts(theme).sm }}>{item.detail}</Text> : null}
+                </View>
+                {on && <Icon name="Check" size={16} color={c.accent} />}
+              </Pressable>
+            );
+          })}
+          {footer}
+        </EnvContext.Provider>
       </Modal.Content>
     </Modal>
   );
