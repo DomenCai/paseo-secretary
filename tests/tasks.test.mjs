@@ -26,14 +26,16 @@ function setup(t) {
   const agents = new Map();
   const hooks = new Map();
   const server = { addHook(name, hook) { hooks.set(name, hook); return () => hooks.delete(name); } };
-  const calls = { archive: [], send: [], follow: [], create: [] };
+  const calls = { archive: [], send: [], follow: [], create: [], createAgent: [] };
   const ws = { id: "ws", ...project, workspaceKind: "directory", workspaceDirectory: project.projectRootPath };
   const handle = {
     ...ws, current: () => ws, refresh: async () => ws,
     agents: { create: async ({ config }) => {
+      calls.createAgent.push(config);
       const id = "a" + agents.size;
+      const [provider, ...model] = config.provider.split("/");
       const agent = {
-        id, workspaceId: ws.id, provider: "p", model: config.provider.slice(2), status: "idle",
+        id, workspaceId: ws.id, provider, model: model.join("/"), status: "idle",
         pendingPermissions: [], rows: [],
       };
       agents.set(id, agent);
@@ -132,6 +134,22 @@ test("同任务多人并行，审批后保留跟进，全部完结只唤醒一�
   assert.equal(task().evidence.length, 3);
   await resolve("archive");
   assert.deepEqual(calls.archive, ["ws"]);
+});
+
+test("同一交办的两个 Provider 在一个工作区，仅使用宿主支持的安全自动模式", async t => {
+  const { p, delegate, calls, task, agents } = setup(t);
+  p.providers.listModes = async provider => ({ modes: provider === "codex"
+    ? [{ id: "auto-review" }, { id: "full-access" }]
+    : [{ id: "bypassPermissions" }] });
+  const result = await delegate({ workers: [
+    { ...worker, provider: "codex", role: "participant" },
+    { ...worker, provider: "claude", role: "participant" },
+  ] });
+  assert.equal(task().requestId, input.requestId);
+  assert.equal(calls.create.length, 1);
+  assert.equal(result.agents.length, 2);
+  assert.deepEqual(result.agents.map(id => agents.get(id).workspaceId), ["ws", "ws"]);
+  assert.deepEqual(calls.createAgent.map(config => config.modeId), ["auto-review", undefined]);
 });
 
 test("原生插话阻止旧成果交付，收窄不声称已停止", async t => {

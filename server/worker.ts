@@ -6,6 +6,7 @@ import type { Secretary } from "../shared/secretary.ts";
 const id = z.string().trim().min(1).max(512);
 const text = z.string().trim().min(1).max(32000);
 const version = z.int().positive();
+export const checkingStop = "正在核对可停止的原生回合";
 export const inspectInput = z.strictObject({ taskId: id, agentId: id.optional() });
 export const resolveInput = z.strictObject({
   taskId: id, version, action: z.enum(["complete", "ask", "stop", "archive", "reconcile"]),
@@ -28,6 +29,9 @@ export type Run = {
   thinking?: string;
   phase: "prepared" | "sending" | "sent" | "received" | "done" | "failed";
 };
+export function mayAwaitApproval(run: Run) {
+  return run.phase === "sending" || run.phase === "sent" || run.phase === "received";
+}
 type Tracking = {
   runs: Run[]; calls: string[]; external: string[];
   workspacePath?: string; confirmedRound?: number;

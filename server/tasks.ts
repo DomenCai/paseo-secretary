@@ -8,9 +8,10 @@ import { catalog } from "./host.ts";
 import { projectRoot } from "./tools-files.ts";
 import { busy, verifyAgent, requireDelivery } from "./worker-check.ts";
 import { requestStop } from "./worker-stop.ts";
+import { loadRecommendedMode } from "./readiness.ts";
 import {
-  active, authorized, catalogInput, checkNative, currentAgents, delegateInput, inspectInput,
-  log, matches, pause, prompt, requireVersion, resolveInput, timeline, track, unfamiliar, validateGroup,
+  active, authorized, catalogInput, checkingStop, checkNative, currentAgents, delegateInput, inspectInput,
+  log, matches, mayAwaitApproval, pause, prompt, requireVersion, resolveInput, timeline, track, unfamiliar, validateGroup,
   type Delegate, type Worker,
 } from "./worker.ts";
 
@@ -176,7 +177,7 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
         (t.title === plan.title || t.requirements === plan.requirements) && track(t).calls.includes(input.requestId));
       if (duplicate) return { taskId: duplicate.id, version: duplicate.version, status: duplicate.status };
       store.update(id, s => s.tasks.unshift({
-        id: owner.taskId, locale: input.locale, title: plan.title!, projectIds: [scope.id], request: input.text,
+        id: owner.taskId, requestId: input.requestId, locale: input.locale, title: plan.title!, projectIds: [scope.id], request: input.text,
         requirements: plan.requirements, readOnly: requestsReadOnly(input.text), version: 1, isolation: plan.isolation ?? "local",
         executions: [], status: "dispatching", delivery: "unsent", updatedAt: Date.now(),
         evidence: [], unread: false, history: [], tracking: { runs: [], calls: [input.requestId], external: [], rounds: 0 },
@@ -200,6 +201,7 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
       if (previous) await idle(p, owner, version);
       const live = (await catalog.projects(p)).find(project => project.id === scope.id);
       if (live?.path !== scope.path) throw new Error("项目路径已变化，请重新关联");
+      const modes = new Map<string, string>();
       for (const provider of new Set(plan.workers.map(w => w.provider))) {
         const { models, error } = await p.providers.listModels(provider, { cwd: scope.path });
         if (error) throw new Error(error);
@@ -208,6 +210,10 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
           if (!selected || w.thinking && !selected.thinkingOptions?.some(opt => opt.id === w.thinking)) {
             throw new Error("指定的模型或思考等级不可用：" + provider + "/" + w.model);
           }
+        }
+        if (plan.workers.some(w => w.provider === provider && !w.agentId)) {
+          const mode = await loadRecommendedMode(p, provider, scope.path);
+          if (mode) modes.set(provider, mode);
         }
       }
       check();
@@ -239,8 +245,10 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
       const group: { worker: Worker; agentId: string; messageId: string }[] = [];
       for (const worker of plan.workers) {
         check();
+        const modeId = modes.get(worker.provider);
         const created = worker.agentId ? undefined : await handle.agents.create({
-          config: { provider: worker.provider + "/" + worker.model, thinkingOptionId: worker.thinking },
+          config: { provider: worker.provider + "/" + worker.model, thinkingOptionId: worker.thinking,
+            ...(modeId ? { modeId } : {}) },
           title: worker.role + " · " + initial.title, idempotencyKey: randomUUID(),
         });
         const agentId = worker.agentId ?? created!.id;
@@ -439,7 +447,9 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
       const o = own(agent);
       if (!o) return;
       edit(o, t => {
-        latest(t, agent.id).permissions.push(request.id);
+        const run = latest(t, agent.id);
+        if (!mayAwaitApproval(run) || run.permissions.includes(request.id)) return;
+        run.permissions.push(request.id);
         if (track(t).blocked || t.status === "stopping") return;
         t.status = "waiting";
         t.attention = "请在原生会话审批：" + (request.title ?? request.name);
@@ -567,7 +577,7 @@ export const createTasks: Modules["createTasks"] = (server, store, follow) => {
       t.evidence = [];
       t.unread = true;
       t.status = uncertain ? "stopping" : manual ? "cancelled" : "waiting";
-      t.attention = uncertain ? "正在核对可停止的原生回合" : manual ? undefined : "已暂停派发，等待确认";
+      t.attention = uncertain ? checkingStop : manual ? undefined : "已暂停派发，等待确认";
       log(t, text, t.version, !manual);
     });
     if (!uncertain) return;
