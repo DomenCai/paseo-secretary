@@ -49,8 +49,11 @@ const message = z.object({
 const execution = z.object({
   agentId: id, provider: id, model: id, role: z.string(), at: time, version: time,
   outcome: z.string().optional(),
+  phase: z.enum(["running", "waiting", "done", "failed"]).optional(),
 });
 export const task = z.object({
+  requestId: id.optional(), rounds: time.optional(),
+  stage: z.enum(["running", "reviewing", "approval", "decision", "failed", "completed", "cancelled"]).optional(),
   id, title: z.string(), request: z.string(), requirements: z.string(), version: time,
   projectIds: z.array(id), workspaceId: id.optional(), executions: z.array(execution),
   status: z.enum(["dispatching", "running", "waiting", "stopping", "failed", "completed", "cancelled"]),
@@ -63,7 +66,16 @@ const proposal = z.object({
   id, summary: z.string(), changes: settings.partial(), revision: time,
   state: z.enum(["pending", "accepted", "rejected", "undone"]),
 });
+const approval = z.object({
+  agentId: id, requestId: id, taskId: id.optional(), title: z.string(),
+  description: z.string().optional(), canRespond: z.boolean(),
+});
+const readiness = z.object({
+  issue: z.enum(["host", "provider", "mcp", "disabled", "unsupported", "unknown"]).optional(),
+  tools: z.array(z.string()).optional(),
+});
 const detail = z.object({
+  approvals: z.array(approval).optional(),
   secretary, messages: z.array(message), tasks: z.array(task), proposals: z.array(proposal),
   busy: z.boolean(), pendingApproval: z.boolean().optional(), agentId: id.optional(), draft: z.string().optional(), hasMore: z.boolean(),
 });
@@ -75,6 +87,10 @@ const ok = z.object({ ok: z.literal(true) });
 const piModel = apiModel.extend({ provider: id, label: z.string() });
 
 export const rpc = {
+  readiness: defineRpc({ name: "secretary.readiness", input: empty.extend({ provider: id }), output: readiness }),
+  approve: defineRpc({ name: "secretary.approve", input: owner.extend({
+    agentId: id, requestId: id, taskId: id.optional(), decision: z.enum(["allow", "deny"]),
+  }), output: ok }),
   list: defineRpc({ name: "secretary.list", input: empty, output: z.array(summary) }),
   // 默认返回最近 100 条，before 是已加载的最早消息 ID。
   detail: defineRpc({ name: "secretary.detail", input: owner.extend({ before: id.optional() }), output: detail }),
@@ -87,6 +103,7 @@ export const rpc = {
   providers: defineRpc({ name: "secretary.providers", input: empty, output: z.array(option) }),
   models: defineRpc({ name: "secretary.models", input: empty.extend({ provider: id }), output: z.object({
     models: z.array(option.extend({ thinking: z.array(option) })), modes: z.array(option),
+    recommendedMode: id.optional(),
   }) }),
   piModels: defineRpc({ name: "secretary.pi", input: empty, output: z.array(piModel) }),
   send: defineRpc({ name: "secretary.send", input: sendInput, output: ok }),
@@ -116,3 +133,6 @@ export type ApiModel = z.infer<typeof apiModel>;
 export type PiModel = z.infer<typeof piModel>;
 export type Option = z.infer<typeof option>;
 export type Models = z.infer<typeof rpc.models.output>;
+export type Approval = z.infer<typeof approval>;
+export type ApprovalInput = z.infer<typeof rpc.approve.input>;
+export type Readiness = z.infer<typeof readiness>;
