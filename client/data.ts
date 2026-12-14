@@ -2,7 +2,7 @@ import type { PluginRpcContract } from "@getpaseo/plugin";
 import { useRpc, useSubscription } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
-import { changes, rpc, type Detail, type Message, type Summary } from "../shared/secretary";
+import { changes, nativeUnsupported, rpc, type Detail, type Message, type Readiness, type Summary } from "../shared/secretary";
 import { useT } from "./messages";
 import { errorText, mergeMessages } from "./model";
 
@@ -77,7 +77,6 @@ export function useSecretaries() {
       if (alive.current) setError(errorText(e, t));
     }
   });
-  // 首次挂载和语言切换（list 引用变化）时读取。
   useEffect(() => {
     refresh();
   }, [refresh, list]);
@@ -163,4 +162,47 @@ export function useDetail(secretaryId: string): DetailState {
   }, [get, secretaryId, messages, loadingOlder]);
 
   return { detail, error, messages, hasMore, loadingOlder, olderError, live: live.status, refresh, loadOlder };
+}
+
+export interface ReadinessState {
+  data?: Readiness;
+  loading: boolean;
+  recheck(): void;
+}
+
+// 检查 Coding Agent Provider 的工具就绪状态；保留用户草稿不打断，支持重新检测。
+export function useReadiness(provider?: string): ReadinessState {
+  const check = useCall(rpc.readiness);
+  const enabled = !!provider && !nativeUnsupported.has(provider);
+  const [data, setData] = useState<Readiness>();
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || !provider) {
+      setData(undefined);
+      setLoading(false);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    check({ provider }).then(
+      (res) => {
+        if (!alive) return;
+        setData(res);
+        setLoading(false);
+      },
+      () => {
+        if (!alive) return;
+        setData({ issue: "unknown" });
+        setLoading(false);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [enabled, provider, check, attempt]);
+
+  const recheck = useCallback(() => setAttempt((n) => n + 1), []);
+  return { data, loading, recheck };
 }

@@ -1,18 +1,30 @@
-import type { ApiModel, CodingModel, Message, SendInput, Settings, Task } from "../shared/secretary";
+import type { ApiModel, Approval, CodingModel, Detail, Message, SendInput, Settings, Task } from "../shared/secretary";
 import type { T } from "./messages";
 
 export const SCREEN = "secretary";
-// 侧栏与页面共用的图标，正式图标可替换为 { svg } 或组件。
 export const ICON = "NotebookPen";
 
 export type Model = Settings["model"];
 export type Attachment = SendInput["attachments"][number];
+export type TaskStage = NonNullable<Task["stage"]>;
+export type Execution = Task["executions"][number];
+export type ExecutionPhase = NonNullable<Execution["phase"]>;
+export type TaskFilter = "all" | "running" | "attention" | "completed";
 
-// 新建秘书时只问名称和模型，其余字段使用产品约定的默认值。
-export function newSettings(name: string, model: Model): Settings {
+export function newSettings(name: string, model: Model, overrides?: Partial<Settings>): Settings {
   return {
-    name: name.trim(), avatar: "", description: "", model, projects: [], preferences: "",
-    idleHours: 24, archiveHours: 72, maxRounds: 3, deadlock: "ask", instruction: "",
+    name: name.trim(),
+    avatar: "",
+    description: "",
+    model,
+    projects: [],
+    preferences: "",
+    idleHours: 24,
+    archiveHours: 72,
+    maxRounds: 3,
+    deadlock: "ask",
+    instruction: "",
+    ...overrides,
   };
 }
 
@@ -27,13 +39,11 @@ export function newRequestId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// 服务端错误原样展示（服务端按 locale 返回文字）；没有内容时用当前语言的通用提示。
 export function errorText(error: unknown, t: T) {
   const text = error instanceof Error ? error.message : String(error ?? "");
   return text.trim() || t("common.requestFailed");
 }
 
-// 按当前 Paseo 语言格式化：当天只显示时间，其他日期带月日，跨年带年份。
 export function formatTime(ms: number, locale: string, now = Date.now()) {
   locale = /^zh(?:[-_]|$)/i.test(locale) ? "zh" : "en";
   const date = new Date(ms);
@@ -41,20 +51,48 @@ export function formatTime(ms: number, locale: string, now = Date.now()) {
   const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
   if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(locale, time);
   return date.toLocaleString(locale, {
-    ...time, month: "short", day: "numeric",
+    ...time,
+    month: "short",
+    day: "numeric",
     ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
   });
 }
 
 export type Tone = "muted" | "accent" | "success" | "warning" | "danger";
 
+export const stageTone: Record<TaskStage, Tone> = {
+  running: "accent",
+  reviewing: "accent",
+  approval: "warning",
+  decision: "warning",
+  failed: "danger",
+  completed: "success",
+  cancelled: "muted",
+};
+
+export const phaseTone: Record<ExecutionPhase, Tone> = {
+  running: "accent",
+  waiting: "warning",
+  done: "success",
+  failed: "danger",
+};
+
 export const taskTone: Record<Task["status"], Tone> = {
-  dispatching: "accent", running: "accent", waiting: "warning", stopping: "warning",
-  failed: "danger", completed: "success", cancelled: "muted",
+  dispatching: "accent",
+  running: "accent",
+  waiting: "warning",
+  stopping: "warning",
+  failed: "danger",
+  completed: "success",
+  cancelled: "muted",
 };
 
 export const messageTone: Record<NonNullable<Message["state"]>, Tone | null> = {
-  queued: "muted", running: "accent", sent: null, failed: "danger", stopped: "muted",
+  queued: "muted",
+  running: null,
+  sent: null,
+  failed: "danger",
+  stopped: "muted",
 };
 
 export const deadlocks: Settings["deadlock"][] = ["ask", "judge", "instruction"];
@@ -64,27 +102,154 @@ export function roleLabel(role: string, t: T) {
   return roles.has(role) ? t(`role.${role as "worker"}`) : role;
 }
 
+// 统一推导任务阶段：优先使用服务端提供的 task.stage；缺失时兼容旧数据回落。
+export function taskStage(task: Task): TaskStage {
+  if (task.stage) return task.stage;
+  if (task.status === "completed") return "completed";
+  if (task.status === "cancelled") return "cancelled";
+  if (task.status === "failed") return "failed";
+  if (task.status === "waiting") return task.attention ? "decision" : "running";
+  return "running";
+}
+
+// reviewing 仅为秘书核对，属于运行中；approval/decision/failed 才算待处理。
+export function isPendingStage(stage: TaskStage) {
+  return stage === "approval" || stage === "decision" || stage === "failed";
+}
+
+export function isRunningStage(stage: TaskStage) {
+  return stage === "running" || stage === "reviewing";
+}
+
 const activeStatus = new Set<Task["status"]>(["dispatching", "running", "waiting", "stopping"]);
 export const isActive = (task: Task) => activeStatus.has(task.status);
 
-export interface TaskGroups {
-  decide: Task[];
-  results: Task[];
-  running: Task[];
-  done: Task[];
-  archived: Task[];
+// 去重规范化审批列表。
+export function uniqueApprovals(approvals?: Approval[]): Approval[] {
+  if (!approvals?.length) return [];
+  const seen = new Set<string>();
+  const out: Approval[] = [];
+  for (const item of approvals) {
+    const key = `${item.agentId}::${item.requestId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
 }
 
-export function groupTasks(tasks: Task[]): TaskGroups {
-  const groups: TaskGroups = { decide: [], results: [], running: [], done: [], archived: [] };
-  for (const task of [...tasks].sort((a, b) => b.updatedAt - a.updatedAt)) {
-    if (task.archivedAt) groups.archived.push(task);
-    else if (task.attention) groups.decide.push(task);
-    else if (task.unread && !isActive(task)) groups.results.push(task);
-    else if (isActive(task)) groups.running.push(task);
-    else groups.done.push(task);
+export interface AttentionSummary {
+  running: number;
+  attention: number;
+  completed: number;
+  unreadCompleted: number;
+  approvals: Approval[];
+  pendingProposalsCount: number;
+  fallbackSecretaryApproval: boolean;
+}
+
+// 合并去重计数：同一任务的审批请求与该任务的 approval 阶段不重复叠加。
+export function summarizeAttention(detail: Detail, liveSecretaryWaiting = false): AttentionSummary {
+  const approvals = uniqueApprovals(detail.approvals);
+  const coveredTaskIds = new Set(approvals.map((a) => a.taskId).filter((id): id is string => !!id));
+  const activeTasks = detail.tasks.filter((t) => !t.archivedAt);
+
+  let running = 0;
+  let attentionTasks = 0;
+  let completed = 0;
+  let unreadCompleted = 0;
+
+  for (const t of activeTasks) {
+    const stage = taskStage(t);
+    if (isPendingStage(stage)) {
+      if (!coveredTaskIds.has(t.id)) attentionTasks++;
+    } else if (isRunningStage(stage)) {
+      running++;
+    } else if (stage === "completed") {
+      completed++;
+      if (t.unread) unreadCompleted++;
+    }
   }
-  return groups;
+
+  const pendingProposalsCount = detail.proposals.filter((p) => p.state === "pending").length;
+  const hasExplicitSecretaryApproval = !!detail.agentId && approvals.some((a) => a.agentId === detail.agentId);
+  const fallbackSecretaryApproval = !hasExplicitSecretaryApproval && !!detail.agentId && (detail.pendingApproval === true || liveSecretaryWaiting);
+
+  return {
+    running,
+    attention: approvals.length + attentionTasks + pendingProposalsCount + (fallbackSecretaryApproval ? 1 : 0),
+    completed,
+    unreadCompleted,
+    approvals,
+    pendingProposalsCount,
+    fallbackSecretaryApproval,
+  };
+}
+
+export interface AgentGroup {
+  agentId: string;
+  provider: string;
+  model: string;
+  role: string;
+  phase?: ExecutionPhase;
+  rounds: number;
+  latestAt: number;
+  latestVersion: number;
+  latestOutcome?: string;
+  runs: Execution[];
+}
+
+// 一个任务可能有多个 Agent 及多轮执行，按 agentId 合并多轮记录。
+export function groupExecutionsByAgent(executions: Execution[]): AgentGroup[] {
+  const order: string[] = [];
+  const map = new Map<string, Execution[]>();
+  for (const ex of executions) {
+    const list = map.get(ex.agentId);
+    if (list) list.push(ex);
+    else {
+      order.push(ex.agentId);
+      map.set(ex.agentId, [ex]);
+    }
+  }
+  return order.map((agentId) => {
+    const runs = [...map.get(agentId)!].sort((a, b) => a.at - b.at);
+    const latest = runs[runs.length - 1];
+    const latestOutcome = [...runs].reverse().find((r) => r.outcome?.trim())?.outcome;
+    return {
+      agentId,
+      provider: latest.provider,
+      model: latest.model,
+      role: latest.role,
+      phase: latest.phase,
+      rounds: runs.length,
+      latestAt: latest.at,
+      latestVersion: latest.version,
+      latestOutcome,
+      runs,
+    };
+  });
+}
+
+// 将项目 ID 解析为友好展示名，绝不向用户暴露原始 UUID。
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function projectNames(projectIds: string[], projects: Settings["projects"], fallback: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of projectIds) {
+    const found = projects.find((p) => p.id === id)?.name;
+    const label = found ?? (uuidPattern.test(id) ? fallback : id);
+    if (!seen.has(label)) {
+      seen.add(label);
+      out.push(label);
+    }
+  }
+  return out;
+}
+
+export function singleLinePreview(text: string, maxLen = 120): string {
+  const clean = text.replace(/[#>*`_\[\]]+/g, " ").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen).trimEnd()}…`;
 }
 
 export function describeModel(model: Model, t: T) {
@@ -97,7 +262,6 @@ export function describeModel(model: Model, t: T) {
   return t("model.summaryApi", { protocol: t(`protocol.${model.protocol}`), model: model.model, rights });
 }
 
-// 把配置建议里的字段改成用户能读懂的一行；用户填写的值原样保留。
 export function describeChanges(changes: Partial<Settings>, t: T, locale: string) {
   const sep = t("common.listSeparator");
   return (Object.keys(changes) as (keyof Settings)[]).map((key) => {
