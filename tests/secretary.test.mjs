@@ -50,7 +50,7 @@ function contribute(serverId = "h", hosts = [], list = async () => ({ self: { se
 function backend() {
   const contracts = new Map(Object.values(rpc).map((c) => [c.name, c]));
   const calls = [];
-  const handlers = {};
+  const handlers = { readiness: () => ({}) };
   const observers = new Set();
   return {
     calls,
@@ -336,20 +336,20 @@ test("Web 端粘贴图片等文件作为附件，纯文本粘贴不拦截", asyn
   assert.equal(listeners.paste, undefined, "卸载时移除监听");
 });
 
-test("聊天突出待决定和新成果；引用项目/任务与附件；发送失败不自动重试，手动重发沿用请求编号", async () => {
+test("聊天展示状态胶囊并隐藏内部事件；引用项目/任务与附件；发送失败不自动重试，手动重发沿用请求编号", async () => {
   const c = contribute();
   const be = backend();
   be.handlers.detail = ({ secretaryId }) => (secretaryId === "a" ? detailA() : detailB());
   const s = screenProps({ id: "a" });
   const view = await mount(be, h(c.screen.Component, s.props), { "hidden-1": { id: "hidden-1", attentionReason: "permission" } });
   const text = output(view);
-  for (const expected of ["Work", "待决定 2", "新成果 1", "进行中 1", "已分别派发两个任务。", "2 条进展", "后台排查：开始执行", "@官网", "@后台"]) {
+  for (const expected of ["Work", "待处理 3", "已完成 1", "运行中 1", "已分别派发两个任务。", "@官网", "@后台"]) {
     assert.ok(text.includes(expected), `页面应包含 ${expected}`);
   }
-  assert.ok(!text.includes("官网改版：Worker 已接收"), "连续进展默认折叠");
+  assert.doesNotMatch(text, /Worker 已接收|后台排查：开始执行/, "主对话隐藏内部调度事件");
 
   // 隐藏会话等待审批时才出现原生入口。
-  await press(view, "查看审批");
+  await press(view, "打开会话");
   assert.deepEqual(s.nav.agents, ["hidden-1"]);
 
   await type(view, "消息", "查一下 ");
@@ -385,14 +385,14 @@ test("聊天突出待决定和新成果；引用项目/任务与附件；发送�
   try {
     await view.rerender(h(c.screen.Component, s.props));
     picked = Array.from({ length: 6 }, () => small);
-    await press(view, "添加附件");
+    await press(view, "附件");
     assert.ok(output(view).includes("最多还能添加 5 个附件"));
     picked = [{ name: "大文件.bin", type: "application/octet-stream", size: 50_000_000 }];
-    await press(view, "添加附件");
+    await press(view, "附件");
     assert.ok(output(view).includes("大文件.bin 超过 6 MB"));
     assert.equal(reads, 0, "超限文件不读取内容");
     picked = [small];
-    await press(view, "添加附件");
+    await press(view, "附件");
     assert.equal(reads, 1);
   } finally {
     delete globalThis.FileReader;
@@ -442,16 +442,17 @@ test("任务面板：新成果展开即已读，跳转原生 Worker 和工作区
   const s = screenProps({ id: "a" });
   const view = await mount(be, h(c.screen.Component, s.props));
 
-  await press(view, "查看待决定与新成果");
+  await press(view, "全部任务");
   const panel = output(view);
-  for (const expected of ["待决定", "以后前端优先交给 Gemini", "工作偏好：前端优先交给 Gemini", "需要确认是否允许重启测试环境", "新成果"]) {
+  for (const expected of ["待决定", "以后前端优先交给 Gemini", "工作偏好：前端优先交给 Gemini", "需要确认是否允许重启测试环境", "已完成"]) {
     assert.ok(panel.includes(expected), `面板应包含 ${expected}`);
   }
 
   await press(view, "官网首页改版");
   assert.deepEqual(be.of("task").at(-1), { secretaryId: "a", taskId: "t2", action: "read" });
+  await press(view, "展开需求与日志");
   const expanded = output(view);
-  for (const expected of ["最新要求 · 第 2 版", "首页改版并保留旧链接", "· npm test 通过", "执行 · claude/opus", "基于第 1 版要求（已过时）"]) {
+  for (const expected of ["最新要求 · 第 2 版", "首页改版并保留旧链接", "· npm test 通过", "Claude","执行","opus", "基于第 1 版要求（已过时）"]) {
     assert.ok(expanded.includes(expected), `详情应包含 ${expected}`);
   }
   assert.ok(!expanded.includes("1970") && !expanded.includes("agent-w2 · turn-9"), "版本号不当时间、机器证据默认收起");
@@ -462,15 +463,17 @@ test("任务面板：新成果展开即已读，跳转原生 Worker 和工作区
   assert.deepEqual(s.nav.agents, ["agent-w2"]);
   assert.deepEqual(s.nav.workspaces, ["ws-2"]);
 
+  await press(view, "返回");
   await press(view, "后台登录排查");
   await press(view, "核对状态");
   assert.deepEqual(be.of("task").at(-1), { secretaryId: "a", taskId: "t1", action: "reconcile" });
 
+  await press(view, "返回");
   await press(view, "文档同步");
-  await press(view, "请求停止");
+  await press(view, "停止");
   assert.deepEqual(be.of("task").at(-1), { secretaryId: "a", taskId: "t3", action: "stop" });
 
-  await press(view, "确认变更");
+  await press(view, "采用");
   assert.deepEqual(be.of("decide"), [{ secretaryId: "a", proposalId: "pr1", action: "accept" }]);
 
   const before = be.of("detail").length;
@@ -585,22 +588,22 @@ test("任务面板只有已处理的配置建议时不空白；撤销仅在 revi
   });
   const s = screenProps({ id: "b" });
   const view = await mount(be, h(c.screen.Component, s.props));
-  await press(view, "任务");
+  await press(view, "全部任务");
   assert.ok(output(view).includes("暂无任务"));
-  await press(view, "展开配置变更记录");
+  await press(view, "展开历史配置变更");
   const text = output(view);
   for (const expected of ["建议 x1", "已拒绝", "建议 x2", "已撤销", "讨论轮次上限：5", "无法直接撤销"]) {
     assert.ok(text.includes(expected), `面板应包含 ${expected}`);
   }
-  assert.equal(view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "撤销变更").length, 1, "只有 revision 相符的建议可撤销");
+  assert.equal(view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "撤销").length, 1, "只有 revision 相符的建议可撤销");
   await act(async () => view.unmount());
 
   be.handlers.detail = () => ({ ...detailA(), tasks: [task({ id: "t9", title: "停止中的任务", status: "stopping" })], proposals: [] });
   const view2 = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
-  await press(view2, "任务");
+  await press(view2, "全部任务");
   await press(view2, "停止中的任务");
   assert.ok(has(view2, "核对状态"));
-  assert.ok(!has(view2, "请求停止"));
+  assert.ok(!has(view2, "停止"));
   await act(async () => view2.unmount());
   await c.stop();
 });
@@ -612,12 +615,12 @@ test("秘书原生审批入口以 detail.pendingApproval 为准，不依赖客�
   be.handlers.detail = () => ({ ...detailA(), pendingApproval: pending });
   const s = screenProps({ id: "a" });
   const view = await mount(be, h(c.screen.Component, s.props), {});
-  await press(view, "查看审批");
+  await press(view, "打开会话");
   assert.deepEqual(s.nav.agents, ["hidden-1"]);
   pending = false;
   await act(async () => be.emit("a"));
   await flush();
-  assert.ok(!has(view, "查看审批"));
+  assert.ok(!has(view, "打开会话"));
   await act(async () => view.unmount());
   await c.stop();
 });
@@ -681,17 +684,17 @@ test("任务：等待中可继续、核对或取消；已结束需写明修改�
     ],
   });
   const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
-  await press(view, "任务");
+  await press(view, "全部任务");
   const panel = output(view);
   assert.ok(panel.includes("设置在此之后已更新"));
   assert.ok(panel.includes("模型与工具权限请在设置页修改"));
-  for (const button of view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "确认变更")) {
-    assert.equal(button.props.disabled, true);
-  }
+  const actions = view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "采用");
+  assert.ok(actions.length >= 2);
+  assert.ok(actions.every((button) => button.props.disabled));
 
   await press(view, "重启后待核对");
   assert.ok(has(view, "继续处理") && has(view, "核对状态") && has(view, "取消任务"));
-  assert.ok(!has(view, "请求停止"));
+  assert.ok(!has(view, "停止"));
   // 快速连点只发一次。
   await act(async () => {
     find(view, "继续处理").props.onPress();
@@ -704,10 +707,12 @@ test("任务：等待中可继续、核对或取消；已结束需写明修改�
   await flush();
 
   be.handlers.task = () => ({ ok: true });
-  await press(view, "展开已结束");
+  await press(view, "返回");
+  await press(view, "已完成");
   await press(view, "已完成的任务");
+  await press(view, "展开更多操作");
   assert.equal(find(view, "重新处理").props.disabled, true, "已结束任务需写明修改");
-  await type(view, "继续处理的补充说明", "按评审意见改标题");
+  await type(view, "继续或重做的补充说明", "按评审意见改标题");
   await press(view, "重新处理");
   assert.deepEqual(be.of("task").at(-1), { secretaryId: "a", taskId: "d1", action: "continue", text: "按评审意见改标题" });
   await act(async () => view.unmount());
@@ -729,7 +734,7 @@ test("发送框：引用冲突提前提示；可引用已归档任务；窄屏�
   await type(view, "消息", "看下 ");
   await type(view, "消息", "看下 @");
   await press(view, "后台");
-  await press(view, "引用任务");
+  await press(view, "关联任务");
   assert.ok(output(view).includes("已归档 · 官网"));
   await press(view, "后台登录排查");
   assert.ok(output(view).includes("与引用的项目不一致"));
@@ -767,13 +772,13 @@ test("设置页可确认和撤销聊天中的配置变更；空项目时对话�
   const chat = screenProps({ id: "b" });
   const view = await mount(be, h(c.screen.Component, chat.props));
   assert.ok(output(view).includes("尚未关联项目"));
-  await press(view, "关联项目");
+  await press(view, "去关联项目");
   assert.deepEqual(chat.opened.at(-1).params, { id: "b", view: "settings", host: "h" });
   await act(async () => view.unmount());
 
   const view2 = await mount(be, h(c.screen.Component, screenProps({ id: "b", view: "settings" }).props));
   assert.ok(output(view2).includes("聊天中的配置变更"));
-  await press(view2, "撤销变更");
+  await press(view2, "撤销");
   assert.deepEqual(be.of("decide"), [{ secretaryId: "b", proposalId: "u1", action: "undo" }]);
   await act(async () => view2.unmount());
   await c.stop();
@@ -822,7 +827,7 @@ test("隐藏会话在客户端状态里查不到时不崩溃，也不显示审�
   be.handlers.detail = () => ({ ...detailA(), pendingApproval: false });
   const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props), {});
   assert.ok(output(view).includes("已分别派发两个任务。"));
-  assert.ok(!has(view, "查看审批"));
+  assert.ok(!has(view, "打开会话"));
   await act(async () => view.unmount());
   await c.stop();
 });
@@ -830,9 +835,9 @@ test("隐藏会话在客户端状态里查不到时不崩溃，也不显示审�
 test("界面语言：中文（含 zh-TW）显示中文，其他语言回落英文；每个 RPC 都带当前 locale", async () => {
   const c = contribute();
   for (const [locale, expected, absent] of [
-    ["zh-TW", ["待决定 2", "新成果 1", "2 条进展", "交代给Work… @ 项目，# 任务"], "To decide"],
-    ["en-US", ["To decide 2", "New results 1", "2 updates", "Message Work… @ project, # task"], "待决定"],
-    ["fr-FR", ["To decide 2", "In progress 1"], "待决定"],
+    ["zh-TW", ["待处理 2", "已完成 1", "运行中 1", "交代给Work…（@ 指定项目，# 补充任务）"], "Needs attention"],
+    ["en-US", ["Needs attention 2", "Completed 1", "Running 1", "Tell Work what to do… (@ project, # task)"], "待处理"],
+    ["fr-FR", ["Needs attention 2", "Running 1"], "待处理"],
   ]) {
     const be = backend();
     be.handlers.detail = () => detailA();
@@ -870,7 +875,7 @@ test("切换 Paseo 语言即时生效：不重建页面、保留草稿，并用�
   await lang.set("en");
   const text = output(view);
   assert.ok(!text.includes("旧语言错误"));
-  assert.ok(text.includes("To decide 2") && !text.includes("待决定"));
+  assert.ok(text.includes("Needs attention 2") && !text.includes("待处理"));
   assert.equal(find(view, "Message", "TextInput").props.value, "还没发出的草稿", "切换语言不清空草稿");
   assert.ok(be.of("detail").length > before, "切换语言后重新读取详情");
   assert.equal(be.calls.at(-1).locale, "en");
@@ -880,7 +885,7 @@ test("切换 Paseo 语言即时生效：不重建页面、保留草稿，并用�
   assert.equal(be.calls.find((x) => x.method === rpc.send.name).locale, "en");
 
   await lang.set("zh-CN");
-  assert.ok(output(view).includes("待决定 2"));
+  assert.ok(output(view).includes("待处理 2"));
   await act(async () => view.unmount());
   await c.stop();
 });
@@ -892,7 +897,7 @@ test("英文界面覆盖新建、设置、任务和校验文案", async () => {
   be.handlers.providers = () => [{ id: "pi", label: "pi" }];
   const view = await mount(be, h(c.screen.Component, screenProps({}).props), undefined, language("en"));
   const create = output(view);
-  assert.ok(create.includes("Create your first secretary") && create.includes("Runs on"));
+  assert.ok(create.includes("Meet your first secretary") && create.includes("Projects (optional)"));
   await press(view, "Provider");
   await press(view, "pi (Worker only)");
   assert.ok(output(view).includes("doesn't expose tools to native secretaries"));
@@ -914,25 +919,26 @@ test("英文界面覆盖新建、设置、任务和校验文案", async () => {
 
   be.handlers.task = () => ({ ok: true });
   const chat = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props), undefined, language("en"));
-  await press(chat, "View decisions and new results");
+  await press(chat, "All tasks");
   await press(chat, "官网首页改版");
+  await press(chat, "Expand Requirements & logs");
   const panel = output(chat);
-  for (const e of ["Latest requirements · v2", "Worker · claude/opus", "Based on v1 (outdated)", "Work preferences: 前端优先交给 Gemini", "Apply change"]) {
+  for (const e of ["Requirements · v2", "Claude","Worker","opus", "Based on v1 (outdated)", "Work preferences: 前端优先交给 Gemini", "Apply"]) {
     assert.ok(panel.includes(e), `任务面板应包含 ${e}`);
   }
   await act(async () => chat.unmount());
   await c.stop();
 });
 
-test("任务面板打开时仍可从消息定位到已折叠的结束任务", async () => {
+test("任务面板打开时仍可从消息定位到归档任务", async () => {
   const c = contribute();
   const be = backend();
   be.handlers.detail = () => detailA({
-    tasks: [task({ id: "t", title: "旧任务", status: "completed", result: "核对完毕" })],
+    tasks: [task({ id: "t", title: "旧任务", status: "completed", stage: "completed", archivedAt: now, result: "核对完毕" })],
     messages: [{ id: "m", at: now, role: "assistant", taskId: "t", text: "已完成" }],
   });
   const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
-  await press(view, "任务");
+  await press(view, "全部任务");
   assert.ok(!output(view).includes("核对完毕"));
   await press(view, "旧任务");
   assert.ok(output(view).includes("核对完毕"));
@@ -1088,3 +1094,274 @@ for (const [platform, showEvent, hideEvent] of [
     assert.equal(listeners.size, 0);
   });
 }
+
+test("主对话保留原话和秘书回复；一条任务行随进度更新，胶囊按状态筛选", async () => {
+  const c = contribute();
+  const be = backend();
+  const review = task({
+    id: "review", requestId: "u1", title: "检查官网回归", status: "waiting", stage: "reviewing",
+    attention: "已收到回报，等待秘书核对",
+    history: [{ at: now, version: 1, text: "私有调度 task_inspect agent-raw" }],
+  });
+  be.handlers.detail = () => detailA({
+    messages: [
+      { id: "u0", role: "user", at: now - 5000, text: "现在几点？" },
+      { id: "a0", role: "assistant", at: now - 4000, text: "下午两点。" },
+      { id: "u1", role: "user", at: now - 3000, text: "检查官网回归" },
+      { id: "e1", role: "event", at: now - 2000, text: "不要展示 task_delegate event-raw", taskId: "review" },
+      { id: "a1", role: "assistant", at: now - 1000, text: "我来检查。", taskId: "review" },
+    ],
+    tasks: [
+      review,
+      task({ id: "blocked", title: "等待批准发布", status: "waiting", stage: "decision", attention: "请选择发布时间" }),
+      task({ id: "old", title: "以前的任务", status: "completed", stage: "completed" }),
+    ],
+    proposals: [],
+  });
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  assert.match(output(view), /现在几点？.*下午两点。.*检查官网回归/);
+  assert.doesNotMatch(output(view), /task_delegate|event-raw|agent-raw/);
+  assert.equal(view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "查看任务 检查官网回归").length, 1);
+  assert.equal(has(view, "关闭任务面板"), false);
+  assert.ok(has(view, "待处理 1") && has(view, "运行中 1") && has(view, "已完成 1"));
+  assert.match(output(view), /秘书核对中/);
+
+  await press(view, "运行中 1");
+  assert.ok(has(view, "检查官网回归"));
+  assert.ok(!has(view, "等待批准发布") && !has(view, "以前的任务"));
+  await press(view, "待处理 1");
+  assert.ok(has(view, "等待批准发布"));
+  assert.ok(!has(view, "检查官网回归") && !has(view, "以前的任务"));
+
+  Object.assign(review, { status: "completed", stage: "completed", attention: undefined, result: "官网功能正常" });
+  await act(async () => be.emit("a"));
+  await flush();
+  assert.ok(!has(view, "运行中 1") && has(view, "已完成 2"));
+  await press(view, "查看任务 检查官网回归");
+  assert.match(output(view), /任务详情.*官网功能正常/);
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("同一工作区的不同助手各有会话；合并同一助手的多轮报告并展开全文", async () => {
+  const c = contribute();
+  const be = backend();
+  const long = "第一次独立分析。".repeat(30) + "完整报告的末尾";
+  const grouped = task({
+    id: "discussion", title: "讨论重构", rounds: 2, stage: "running", workspaceId: "one-workspace",
+    executions: [
+      { agentId: "codex-1", provider: "codex", model: "gpt", role: "participant", at: now - 3000, version: 1, phase: "done", outcome: "之前的讨论意见" },
+      { agentId: "gemini-1", provider: "antigravity", model: "gemini-4-neon", role: "participant", at: now - 2000, version: 1, phase: "running" },
+      { agentId: "codex-1", provider: "codex", model: "gpt", role: "participant", at: now - 1000, version: 1, phase: "done", outcome: long },
+    ],
+  });
+  be.handlers.detail = () => detailA({ tasks: [grouped], proposals: [] });
+  const s = screenProps({ id: "a" });
+  const view = await mount(be, h(c.screen.Component, s.props));
+  await press(view, "运行中 1");
+  await press(view, "讨论重构");
+  const text = output(view);
+  assert.match(text, /第 2 轮讨论/);
+  assert.match(text, /共 2 轮/);
+  for (const label of ["Codex", "gpt", "Gemini", "gemini-4-neon"]) {
+    assert.ok(text.includes(`"${label}"`), `详情应包含 ${label}`);
+  }
+  assert.doesNotMatch(text, /之前的讨论意见|完整报告的末尾/);
+  const sessions = view.root.findAll((n) => n.type === "Pressable" && n.props.accessibilityLabel === "打开会话");
+  assert.equal(sessions.length, 2);
+  for (const session of sessions) await act(async () => session.props.onPress());
+  assert.deepEqual(s.nav.agents, ["codex-1", "gemini-1"]);
+  await press(view, "打开工作区");
+  assert.deepEqual(s.nav.workspaces, ["one-workspace"]);
+  await press(view, "展开全文");
+  assert.ok(output(view).includes("完整报告的末尾"));
+  await press(view, "展开各轮明细");
+  assert.ok(output(view).includes("之前的讨论意见"));
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("真实审批在对话里只计一次，保留原生跳转并传递准确的审批范围", async () => {
+  const c = contribute();
+  const be = backend();
+  const inline = { taskId: "review", agentId: "worker-1", requestId: "read-1", title: "读取工作区文件", description: "src/index.ts", canRespond: true };
+  const native = { agentId: "hidden-1", requestId: "shell-2", title: "检查待审批命令", canRespond: false };
+  let approvals = [inline, inline, native];
+  be.handlers.detail = () => detailA({
+    approvals, proposals: [], pendingApproval: approvals.includes(native),
+    tasks: [
+      task({ id: "review", title: "检查官网", status: "waiting", stage: "approval" }),
+      task({ id: "not-blocked", title: "归纳结论", status: "waiting", stage: "reviewing", attention: "等待秘书核对" }),
+    ],
+  });
+  const s = screenProps({ id: "a" });
+  const view = await mount(be, h(c.screen.Component, s.props));
+  assert.ok(has(view, "待处理 2") && has(view, "运行中 1"));
+  assert.ok(!has(view, "关闭任务面板"));
+  assert.match(output(view), /src\/index\.ts/);
+  await press(view, "打开会话处理");
+  assert.deepEqual(s.nav.agents, ["hidden-1"]);
+  assert.deepEqual(be.of("approve"), []);
+
+  let finish;
+  be.handlers.approve = () => new Promise((resolve) => { finish = resolve; });
+  await act(async () => {
+    find(view, "拒绝").props.onPress();
+    find(view, "拒绝").props.onPress();
+  });
+  assert.equal(find(view, "允许").props.disabled, true);
+  assert.deepEqual(be.of("approve"), [{ secretaryId: "a", taskId: "review", agentId: "worker-1", requestId: "read-1", decision: "deny" }]);
+  approvals = [native];
+  await act(async () => { finish({ ok: true }); be.emit("a"); });
+  await flush();
+  assert.ok(!has(view, "拒绝") && !has(view, "允许"));
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("工具检测给出宿主设置和重新检测入口，恢复后保留当前草稿", async () => {
+  const c = contribute();
+  const be = backend();
+  be.handlers.detail = () => detailA({ proposals: [] });
+  let issue = "host";
+  be.handlers.readiness = () => issue ? { issue } : {};
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  assert.ok(be.of("readiness").some(({ provider }) => provider === "claude"));
+  assert.match(output(view), /设置 → 对应主机 → 工具与提示词 → 代理工具 → 启用工具/);
+  await type(view, "消息", "检查好了就发");
+  issue = undefined;
+  await press(view, "重新检测");
+  assert.doesNotMatch(output(view), /代理工具未开启/);
+  assert.equal(find(view, "消息", "TextInput").props.value, "检查好了就发");
+  assert.equal(be.of("send").length, 0);
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("窄屏从任务详情回对话补充，保留草稿并只在发送时关联原任务", async () => {
+  const c = contribute();
+  const be = backend();
+  be.handlers.detail = () => detailA({ proposals: [] });
+  be.handlers.send = () => ({ ok: true });
+  const s = screenProps({ id: "a" }, { layout: { compact: true, platform: "web" } });
+  const view = await mount(be, h(c.screen.Component, s.props));
+  await type(view, "消息", "再检查边界情况");
+  await press(view, "运行中 1");
+  await press(view, "文档同步");
+  await press(view, "回对话补充");
+  assert.ok(!has(view, "关闭任务面板"));
+  assert.equal(find(view, "消息", "TextInput").props.value, "再检查边界情况");
+  assert.match(output(view), /补充任务：文档同步/);
+  assert.deepEqual(be.of("send"), []);
+  await press(view, "发送");
+  assert.equal(be.of("send").at(-1).taskId, "t3");
+  assert.equal(be.of("send").at(-1).text, "再检查边界情况");
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("首次创建默认选用兼容模型和推荐审批，项目可选，示例填草稿且关联所选项目", async () => {
+  const c = contribute();
+  const be = backend();
+  be.handlers.providers = () => [{ id: "pi", label: "Pi" }, { id: "codex", label: "Codex" }];
+  be.handlers.models = ({ provider }) => {
+    assert.equal(provider, "codex");
+    return {
+      models: [{ id: "gpt", label: "GPT", thinking: [] }],
+      modes: [{ id: "auto-review", label: "Auto review" }],
+      recommendedMode: "auto-review",
+    };
+  };
+  be.handlers.projects = () => projects;
+  be.handlers.save = ({ settings }) => secretary({ id: "new", ...settings });
+  const s = screenProps({ view: "new" });
+  const view = await mount(be, h(c.screen.Component, s.props));
+  await type(view, "名称", "工作秘书");
+  await press(view, "官网");
+  assert.equal(find(view, "官网").props.accessibilityState.checked, true);
+  await press(view, "创建秘书");
+  const [{ settings }] = be.of("save");
+  assert.deepEqual(settings.model, { kind: "coding", provider: "codex", model: "gpt", mode: "auto-review" });
+  assert.deepEqual(settings.projects, [projects[0]]);
+  assert.equal(s.opened.at(-1).params.id, "new");
+  await act(async () => view.unmount());
+
+  be.handlers.detail = () => detailA({ secretary: secretary({ id: "new", ...settings }), messages: [], tasks: [], proposals: [] });
+  const chat = await mount(be, h(c.screen.Component, screenProps({ id: "new" }).props));
+  const example = "帮我检查 @官网 最近的改动，总结潜在风险和问题。";
+  await press(chat, example);
+  assert.equal(find(chat, "消息", "TextInput").props.value, example);
+  assert.deepEqual(be.of("send"), []);
+  be.handlers.send = () => ({ ok: true });
+  await press(chat, "发送");
+  assert.deepEqual(be.of("send")[0].projectIds, ["p1"]);
+  assert.equal(be.of("send")[0].text, example);
+  await act(async () => chat.unmount());
+  await c.stop();
+});
+
+test("任务原始执行记录只在用户主动展开后可见", async () => {
+  const c = contribute();
+  const be = backend();
+  const nativeId = "0f35bc26-f09e-4bb4-8cf8-8da21c27a7c3";
+  be.handlers.detail = () => detailA({
+    messages: [{ id: "u1", role: "user", at: now - 2000, text: "检查官网" }],
+    tasks: [task({
+      id: "review", requestId: "u1", title: "检查官网", stage: "running",
+      history: [{ at: now, version: 1, text: `执行已提交 ${nativeId}` }],
+    })],
+    proposals: [],
+  });
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  assert.ok(!output(view).includes(nativeId), "主对话隐藏原始 ID");
+  await press(view, "运行中 1");
+  assert.ok(!output(view).includes(nativeId), "任务索引隐藏原始 ID");
+  await press(view, "检查官网");
+  assert.ok(!output(view).includes(nativeId), "详情初始隐藏原始 ID");
+  await press(view, "展开需求与日志");
+  assert.ok(output(view).includes(nativeId), "展开执行记录仍可以查看原文");
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("秘书创建底层会话时保留未发送的对话草稿", async () => {
+  const c = contribute();
+  const be = backend();
+  let agentId;
+  be.handlers.detail = () => detailA({ agentId, proposals: [] });
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  await type(view, "消息", "等这一轮完成后再发");
+  agentId = "new-native-agent";
+  await act(async () => be.emit("a"));
+  await flush();
+  assert.equal(find(view, "消息", "TextInput").props.value, "等这一轮完成后再发");
+  await act(async () => view.unmount());
+  await c.stop();
+});
+
+test("提供商单独禁用工具时只在用户点击后发出启用请求，保持草稿并自动重检", async () => {
+  const c = contribute();
+  const be = backend();
+  let disabled = true;
+  be.handlers.detail = () => detailA({
+    secretary: secretary({ model: { kind: "coding", provider: "codex", model: "gpt" } }),
+    proposals: [],
+  });
+  be.handlers.readiness = () => disabled ? { issue: "provider" } : {};
+  be.handlers.enableTools = () => {
+    disabled = false;
+    return { ok: true };
+  };
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  assert.ok(output(view).includes("所有会话"));
+  assert.deepEqual(be.of("enableTools"), []);
+  await type(view, "消息", "开启后处理这个请求");
+  await press(view, "为 codex 启用工具");
+  assert.deepEqual(be.of("enableTools"), [{ provider: "codex" }]);
+  assert.equal(be.of("readiness").length, 2);
+  assert.ok(!has(view, "为 codex 启用工具"));
+  assert.equal(find(view, "消息", "TextInput").props.value, "开启后处理这个请求");
+  assert.deepEqual(be.of("send"), []);
+  await act(async () => view.unmount());
+  await c.stop();
+});
