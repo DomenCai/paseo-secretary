@@ -2,6 +2,14 @@ import type { PaseoAgent, PaseoAgentHandle, PaseoAgentSendOptions, Turn } from "
 
 export class StopUnconfirmed extends Error {}
 
+const observed = new Map<string, { permissions: Set<string>; signal: AbortSignal }>();
+
+// 只允许在插件仍能确认请求来自当前秘书回合时，直接处理审批。
+export function observedApproval(agentId: string, requestId: string) {
+  const turn = observed.get(agentId);
+  return !!turn && !turn.signal.aborted && turn.permissions.has(requestId);
+}
+
 interface TurnControl {
   signal: AbortSignal;
   setSending(value: boolean): void;
@@ -19,14 +27,11 @@ export async function sendTurn(
   let turnId: string | undefined;
   let draft = "";
   const permissions = new Set<string>();
-  function show() {
-    turn.onText(permissions.size ? draft + "\n\n请打开秘书原生会话处理待审批请求。" : draft);
-  }
+  observed.set(handle.id, { permissions, signal });
   function approvalChanged() {
     turn.store.update(turn.secretary.id, state => {
       if (state.session?.agentId === handle.id) state.session.pendingApproval = permissions.size > 0;
     });
-    show();
   }
 
   let finish!: () => void;
@@ -52,7 +57,7 @@ export async function sendTurn(
         }
         if (event.item.type === "assistant_message") {
           draft += event.item.text;
-          show();
+          turn.onText(draft);
         }
         break;
       case "permission_requested":
@@ -103,6 +108,7 @@ export async function sendTurn(
     return draft;
   } finally {
     setSending(false);
+    observed.delete(handle.id);
     signal.removeEventListener("abort", abort);
     off();
     // SDK 的 reload 会中断当前回合并重新打开会话。卸载插件时只释放订阅。

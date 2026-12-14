@@ -89,7 +89,7 @@ function fixture(t) {
   return f;
 }
 
-test("固定原生模型、追加角色、图片和文件、流式合并与审批提示", async t => {
+test("固定原生模型、追加角色、图片和文件、流式合并与独立审批状态", async t => {
   const f = fixture(t);
   f.turn.input.attachments = [
     { name: "photo.png", mime: "image/png", base64: "YWJj" },
@@ -128,9 +128,7 @@ test("固定原生模型、追加角色、图片和文件、流式合并与审�
   assert.equal(dirname(attachments[2].path), f.agent.cwd);
   assert.equal(readFileSync(attachments[2].path, "utf8"), "abc");
   assert.equal(statSync(attachments[2].path).mode & 0o777, 0o600);
-  assert.deepEqual(f.drafts.slice(0, 2), ["进", "进展"]);
-  assert.match(f.drafts[2], /审批/);
-  assert.equal(f.drafts[3], "进展");
+  assert.deepEqual(f.drafts, ["进", "进展"]);
   assert.equal(f.releases, 1);
 });
 
