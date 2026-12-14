@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import type { Catalog } from "./contracts.ts";
+import { suggestMode } from "./readiness.ts";
 
 function project(p: {
   projectId: string; projectCustomName?: string | null;
@@ -37,7 +38,9 @@ export const catalog: Catalog = {
       paseo.providers.listModes(provider),
     ]);
     if (models.error || modes.error) throw new Error(models.error || modes.error!);
+    const defaultMode = await suggestMode(paseo, provider, modes.modes ?? []);
     return {
+      ...(defaultMode ? { recommendedMode: defaultMode } : {}),
       models: (models.models ?? []).filter(m => m.isSelectable !== false)
         .map(m => ({ ...option(m), thinking: (m.thinkingOptions ?? []).map(option) })),
       modes: (modes.modes ?? []).map(option),
