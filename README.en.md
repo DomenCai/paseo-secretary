@@ -2,7 +2,7 @@
 
 [中文](README.md) | English
 
-A multi-project personal assistant plugin for Paseo (version `0.1.2`, requires Paseo `>= 0.21.1`). Hand off requests, send follow-ups, and review results in one conversation, while opening native Paseo workspaces or agent sessions whenever you want to inspect or take over. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales); your messages, project names, and model replies remain in their original language.
+A multi-project personal assistant plugin for Paseo (version `0.1.3`, requires Paseo `>= 0.21.1`). Hand off requests, send follow-ups, and review results in one conversation, while opening native Paseo workspaces or agent sessions whenever you want to inspect or take over. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales); your messages, project names, and model replies remain in their original language.
 
 ![Conversation and task updates](docs/images/install-en/05-chat.png)
 
@@ -24,11 +24,11 @@ For an isolated trial, follow the [illustrated guide](docs/install-guide.en.md).
 
 ```sh
 paseo daemon config set pluginsEnabled true
-paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.2
+paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.3
 paseo plugin ls paseo-secretary
 ```
 
-For a local install, download the [source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.2.zip), unzip it and replace the install command above with `paseo plugin install "$PWD"` from the directory containing `paseo-plugin.json`. No manual `npm install` is needed.
+For a local install, download the [source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip), unzip it and replace the install command above with `paseo plugin install "$PWD"` from the directory containing `paseo-plugin.json`. No manual `npm install` is needed.
 
 Right after enabling or installing, `plugin ls` may briefly report `disabled` or `failed`; wait a few seconds and re-check. In Paseo Web, verify the host and allow **Paseo Secretary** when prompted.
 
@@ -38,7 +38,7 @@ To see multiple hosts together, install the plugin on each one and allow it on t
 
 1. In the sidebar, choose **New secretary** next to the host that owns the project. Enter a name and select a model. Each host lists its own secretaries. Click a name to open its chat directly.
 2. Open Settings to link existing Paseo projects or add a local project folder (which opens a native workspace in Paseo), and configure descriptions, work preferences, discussion round limit (default `3`), deadlock handling, and auto-archive hours. You can also chat without linked projects.
-3. In the chat view, use `@` to reference linked projects and `#` to reference existing tasks. Web and desktop support up to `5` attachments per message, up to `6,000,000` bytes (~6 MB) each, non-empty only; on native mobile the input area adjusts when the keyboard opens. File attachments are not yet available in the native mobile app.
+3. In the chat view, use `@` to reference linked projects and `#` to reference existing tasks. Web and desktop let you pick or paste files such as images, up to `5` attachments per message, up to `6,000,000` bytes (~6 MB) each, non-empty only; on native mobile the input area adjusts when the keyboard opens. File attachments are not yet available in the native mobile app.
 4. Use the task panel to handle decisions, review results and evidence, and open native workspaces or worker sessions. Setting changes suggested in chat require explicit confirmation and can be undone while the settings revision has not changed. On connection errors, quota issues, or unclear outcomes, the plugin pauses for your review instead of auto-resending or switching models.
 
 ### Models and permissions

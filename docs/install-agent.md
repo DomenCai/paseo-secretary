@@ -4,14 +4,14 @@
 
 ## 目标
 
-从本地源码目录或已解压 `.tgz` 包目录安装 `paseo-secretary`（`0.1.2`），确认启用并运行，然后把 UI 允许插件与首次配置步骤交回用户。
+从本地源码目录或已解压 `.tgz` 包目录安装 `paseo-secretary`（`0.1.3`），确认启用并运行，然后把 UI 允许插件与首次配置步骤交回用户。
 
 ## 执行规则
 
 - **先确认目标再动手**：未获用户明确同意，严禁修改日常 daemon 或向 `~/.paseo` 安装。
 - **测试目录守护**：独立测试目录使用非符号链接的全新专用绝对路径（如 `$HOME/paseo-secretary-test`，避开 macOS `/tmp`）；命令包在子 shell 中配合 `set -e`，校验 `PASEO_TEST_HOME` 非空、绝对路径、不覆盖已有目录且不指向 `~/.paseo`。
 - **绝不混用日常与测试命令**：按目标只执行对应章节命令，不要在日常宿主上漏加或错加 `--home`。
-- **不猜远端、不跑 `npm install`**：没有本地副本时可下载 [GitHub 版本源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.2.zip) 并解压，运行依赖由宿主提供。
+- **不猜远端、不跑 `npm install`**：没有本地副本时可下载 [GitHub 版本源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip) 并解压，运行依赖由宿主提供。
 - **不碰密钥与私有权限**：不要代填/读取/记录 API Key，不改动 `plugin-data/paseo-secretary/`，不擅自勾选「允许修改文件」或「允许执行 Shell 命令」。
 - **诚实汇报**：只汇报实际运行过的验证；隔离实例清空环境变量后看不到日常模型与凭据，未实测的对话或审批流程不要报成已通过。
 

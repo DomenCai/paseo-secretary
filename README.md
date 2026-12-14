@@ -2,7 +2,7 @@
 
 中文 | [English](README.en.md)
 
-Paseo 的多项目工作秘书插件（当前版本 `0.1.2`，要求 Paseo `>= 0.21.1`）。在一个对话里交办、补充要求和接收成果，需要时进入 Paseo 原生工作区或会话查看与接手。插件界面随 Paseo 语言自动切换（中文及地区变体显示中文，其余显示英文）；用户消息、项目名与模型回答保持原文。
+Paseo 的多项目工作秘书插件（当前版本 `0.1.3`，要求 Paseo `>= 0.21.1`）。在一个对话里交办、补充要求和接收成果，需要时进入 Paseo 原生工作区或会话查看与接手。插件界面随 Paseo 语言自动切换（中文及地区变体显示中文，其余显示英文）；用户消息、项目名与模型回答保持原文。
 
 ![秘书对话与任务动态](docs/images/install/05-chat.png)
 
@@ -24,11 +24,11 @@ Paseo 的多项目工作秘书插件（当前版本 `0.1.2`，要求 Paseo `>= 0
 
 ```sh
 paseo daemon config set pluginsEnabled true
-paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.2
+paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.3
 paseo plugin ls paseo-secretary
 ```
 
-如需本地安装，可下载并解压[源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.2.zip)，进入包含 `paseo-plugin.json` 的目录，把上面第二条命令替换为 `paseo plugin install "$PWD"`。无需手动执行 `npm install`。
+如需本地安装，可下载并解压[源码包](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip)，进入包含 `paseo-plugin.json` 的目录，把上面第二条命令替换为 `paseo plugin install "$PWD"`。无需手动执行 `npm install`。
 
 刚开启或安装后 `plugin ls` 可能短暂显示 `disabled` 或 `failed`，等几秒再查确认已运行。通过 Web 打开时需核对主机并允许 **Paseo Secretary**。
 
@@ -38,7 +38,7 @@ paseo plugin ls paseo-secretary
 
 1. 在侧栏找到项目所在的主机，点旁边的 **新建秘书**，填写名称并选择模型。每台主机下方直接列出该机的秘书，点名字即可打开对应对话。
 2. 在设置里关联已有 Paseo 项目或添加本地项目目录（会在 Paseo 中打开原生工作区），并按需填写说明、工作偏好、讨论轮次上限（默认 `3`）、僵局处理和自动归档时间。不关联项目也可以聊天。
-3. 在对话页发送消息，用 `@` 引用项目、`#` 补充已有任务。Web 和桌面端每条消息最多 `5` 个附件，单个最多 `6,000,000` 字节（约 6 MB），不支持空文件；手机原生端会在键盘弹出时调整输入区，暂不支持选择附件。
+3. 在对话页发送消息，用 `@` 引用项目、`#` 补充已有任务。Web 和桌面端可选择或直接粘贴图片等文件，每条消息最多 `5` 个附件，单个最多 `6,000,000` 字节（约 6 MB），不支持空文件；手机原生端会在键盘弹出时调整输入区，暂不支持选择附件。
 4. 在任务面板处理待决定事项、查看成果与依据、打开工作区或 Worker 原生会话。聊天提出的配置建议需手动确认，设置版本未变化前可撤销。连接异常、额度不足或结果不明时，系统暂停并等待核对，不会自动重发或自动换模型。
 
 ### 模型与权限
