@@ -28,17 +28,23 @@ export function pickFiles(remaining: number, t: T): Promise<Attachment[]> {
     const input = document!.createElement("input");
     input.type = "file";
     input.multiple = remaining > 1;
-    input.onchange = () => {
-      const files = Array.from(input.files ?? []);
-      if (files.length > remaining) return reject(new Error(t("files.tooMany", { remaining, count: files.length })));
-      const big = files.find((f) => !(f.size <= MAX_BYTES));
-      if (big) return reject(new Error(t("files.tooLarge", { name: big.name })));
-      const empty = files.find((f) => f.size === 0);
-      if (empty) return reject(new Error(t("files.empty", { name: empty.name })));
-      Promise.all(files.map((file) => read(file, t))).then(resolve, reject);
-    };
+    input.onchange = () => readFiles(Array.from(input.files ?? []), remaining, t).then(resolve, reject);
     input.click();
   });
+}
+
+// 粘贴板里的文件（截图、复制的图片等）；纯文本粘贴返回空数组，交给输入框默认处理。
+export function pastedFiles(event: { clipboardData?: { files?: ArrayLike<FileLike> } | null }): FileLike[] {
+  return canPickFiles() ? Array.from(event.clipboardData?.files ?? []) : [];
+}
+
+export async function readFiles(files: FileLike[], remaining: number, t: T): Promise<Attachment[]> {
+  if (files.length > remaining) throw new Error(t("files.tooMany", { remaining, count: files.length }));
+  const big = files.find((f) => !(f.size <= MAX_BYTES));
+  if (big) throw new Error(t("files.tooLarge", { name: big.name }));
+  const empty = files.find((f) => f.size === 0);
+  if (empty) throw new Error(t("files.empty", { name: empty.name }));
+  return Promise.all(files.map((file) => read(file, t)));
 }
 
 function read(file: FileLike, t: T): Promise<Attachment> {

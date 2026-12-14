@@ -1,12 +1,15 @@
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, Pressable, View, type NativeSyntheticEvent, type TextInput as NativeTextInput, type TextInputKeyPressEventData, type TextStyle } from "react-native";
 import { rpc, type Detail } from "../shared/secretary";
 import { useCall } from "./data";
-import { canPickFiles, MAX_ATTACHMENTS, pickFiles } from "./files";
+import { canPickFiles, MAX_ATTACHMENTS, pastedFiles, pickFiles, readFiles } from "./files";
 import { useT } from "./messages";
 import { errorText, newRequestId, type Attachment } from "./model";
 import { Button, Chip, fonts, Label, Picker, useEnv } from "./ui";
+
+// Web 端 textarea 聚焦时浏览器默认画焦点框，外层容器已有边框，去掉；RN 类型不含 "none"。
+const noOutline = { outlineStyle: "none", outlineWidth: 0 } as unknown as TextStyle;
 
 export function Composer({ detail, taskId, setTaskId, onSent }: {
   detail: Detail; taskId?: string; setTaskId(id: string | undefined): void; onSent(): void;
@@ -30,6 +33,8 @@ export function Composer({ detail, taskId, setTaskId, onSent }: {
   const requestId = useRef<string>(undefined);
   const latest = useRef({ text, projectIds, taskId, files });
   latest.current = { text, projectIds, taskId, files };
+  const input = useRef<NativeTextInput>(null);
+  const onPaste = useRef<(event: ClipboardEvent) => void>(undefined);
 
   const projects = detail.secretary.projects;
   // 已归档任务排在后面，仍可引用来续做。
@@ -102,9 +107,9 @@ export function Composer({ detail, taskId, setTaskId, onSent }: {
     }
   }
 
-  async function attach() {
+  async function attach(load: (remaining: number) => Promise<Attachment[]>) {
     try {
-      const picked = await pickFiles(MAX_ATTACHMENTS - files.length, t);
+      const picked = await load(MAX_ATTACHMENTS - latest.current.files.length);
       if (!picked.length) return;
       changed();
       setFiles([...latest.current.files, ...picked].slice(0, MAX_ATTACHMENTS));
@@ -112,6 +117,23 @@ export function Composer({ detail, taskId, setTaskId, onSent }: {
       setError(errorText(e, t));
     }
   }
+
+  // 粘贴图片等文件时作为附件加入；纯文本粘贴不拦截。
+  onPaste.current = (event) => {
+    const pasted = pastedFiles(event);
+    if (!pasted.length) return;
+    event.preventDefault();
+    attach((remaining) => readFiles(pasted, remaining, t));
+  };
+
+  // Web 端 TextInput 的 ref 就是 textarea，RN 没有 onPaste 属性，直接监听 DOM 事件。
+  useEffect(() => {
+    const el = input.current as unknown as EventTarget | null;
+    if (Platform.OS !== "web" || typeof el?.addEventListener !== "function") return;
+    const handler = (event: Event) => onPaste.current?.(event as ClipboardEvent);
+    el.addEventListener("paste", handler);
+    return () => el.removeEventListener("paste", handler);
+  }, []);
 
   function onKeyPress(event: NativeSyntheticEvent<TextInputKeyPressEventData>) {
     // 手机浏览器同样是 web，但没有 Shift，窄屏时回车只换行，用按钮发送。
@@ -143,6 +165,7 @@ export function Composer({ detail, taskId, setTaskId, onSent }: {
           </View>
         )}
         <TextInput
+          ref={input}
           accessibilityLabel={t("composer.message")}
           value={text}
           onChangeText={onChangeText}
@@ -151,10 +174,10 @@ export function Composer({ detail, taskId, setTaskId, onSent }: {
           multiline
           placeholder={t("composer.placeholder", { name: detail.secretary.name })}
           placeholderTextColor={c.foregroundMuted}
-          style={{ color: c.foreground, fontSize: fonts(theme).content, height, paddingVertical: 4, textAlignVertical: "top" }}
+          style={{ color: c.foreground, fontSize: fonts(theme).content, height, paddingVertical: 4, textAlignVertical: "top", ...noOutline }}
         />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          {canPickFiles() && <Button kind="ghost" iconOnly icon="Paperclip" label={t("composer.attach")} disabled={files.length >= MAX_ATTACHMENTS} onPress={attach} />}
+          {canPickFiles() && <Button kind="ghost" iconOnly icon="Paperclip" label={t("composer.attach")} disabled={files.length >= MAX_ATTACHMENTS} onPress={() => attach((remaining) => pickFiles(remaining, t))} />}
           <Button kind="ghost" iconOnly icon="AtSign" label={t("composer.referenceProject")} onPress={() => setPicker("project")} />
           <Button kind="ghost" iconOnly icon="Hash" label={t("composer.referenceTask")} onPress={() => setPicker("task")} />
           <View style={{ flex: 1 }} />

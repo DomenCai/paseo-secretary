@@ -306,6 +306,36 @@ test("新建秘书只填名称和模型，其余使用默认值；API 模式空�
   await c.stop();
 });
 
+test("Web 端粘贴图片等文件作为附件，纯文本粘贴不拦截", async (t) => {
+  const c = contribute();
+  const be = backend();
+  be.handlers.detail = () => detailA();
+  const s = screenProps({ id: "a" });
+  const listeners = {};
+  const textarea = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener: (type) => { delete listeners[type]; } };
+  globalThis.FileReader = class {
+    readAsDataURL(file) {
+      this.result = `data:${file.type};base64,${file.data}`;
+      this.onload();
+    }
+  };
+  globalThis.document = { createElement: () => ({}) };
+  t.after(() => { delete globalThis.FileReader; delete globalThis.document; });
+  const view = await mount(be, h(c.screen.Component, s.props), {}, language(), (el) => (el.type === "TextInput" ? textarea : null));
+  let prevented = 0;
+  const paste = async (files) => {
+    await act(async () => listeners.paste({ clipboardData: { files }, preventDefault: () => prevented++ }));
+    await flush();
+  };
+  await paste([]);
+  assert.equal(prevented, 0, "纯文本粘贴交给输入框默认处理");
+  await paste([{ name: "image.png", type: "image/png", size: 3, data: "iVBO" }]);
+  assert.equal(prevented, 1);
+  assert.ok(output(view).includes("image.png"));
+  await act(async () => view.unmount());
+  assert.equal(listeners.paste, undefined, "卸载时移除监听");
+});
+
 test("聊天突出待决定和新成果；引用项目/任务与附件；发送失败不自动重试，手动重发沿用请求编号", async () => {
   const c = contribute();
   const be = backend();
