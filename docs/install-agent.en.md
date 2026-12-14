@@ -4,14 +4,14 @@
 
 ## Goal
 
-Install `paseo-secretary` (`0.1.3`) from a local source directory or extracted `.tgz` package directory, confirm it is enabled and running, and hand off UI trust and initial setup to the user.
+Install the unreleased `paseo-secretary` development version `0.2.0` from its local source directory. Confirm it is enabled and running, then guide the user through allowing the plugin and completing first-time setup. If the user chooses released `v0.1.3` explicitly, install from its source archive or extracted `.tgz` package.
 
 ## Rules
 
 - **Confirm the target first**: never modify the daily daemon or install into `~/.paseo` without explicit user approval.
 - **Guard test paths and commands**: use a fresh non-symlinked absolute directory (e.g., `$HOME/paseo-secretary-test`; avoid macOS `/tmp`). Wrap multi-step blocks in a subshell with `set -e` so placeholder paths, existing folders, or empty/invalid `PASEO_TEST_HOME` values abort immediately and never touch `~/.paseo`.
 - **Never mix daily and test commands**: run only the section for the chosen target; never omit or misapply `--home`.
-- **Do not guess remotes or run `npm install`**: use the [versioned GitHub source](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip) if the user has no local copy. The host supplies runtime dependencies.
+- **Do not guess remotes or run `npm install`**: use the [GitHub v0.1.3 source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip) if the user explicitly chooses that release. The host supplies runtime dependencies.
 - **Never touch secrets or extra permissions**: do not read, enter, or log API keys, do not edit or delete `plugin-data/paseo-secretary/`, and do not enable Standalone API file editing or shell commands.
 - **Report only verified checks**: the sample isolated launch clears env vars and cannot see daily models or credentials; never claim unrun flows passed.
 
@@ -126,12 +126,14 @@ Install `paseo-secretary` (`0.1.3`) from a local source directory or extracted `
 Report what you verified and give the user the minimal next steps (the plugin UI follows Paseo's display language—Chinese for Chinese locales and English otherwise):
 
 1. **Allow the plugin**: in Paseo Web, verify the host and **allow Paseo Secretary**.
-2. **Create a secretary**: choose **New secretary** next to the target host in the sidebar. Enter a **Name** and choose what it **Runs on**.
+2. **Create a secretary**: choose **New secretary** next to the target host in the sidebar. Enter a **Name**, confirm what it **Runs on**, and choose a model. Projects can be linked during creation.
    - **Paseo Coding Agent**: requires a provider supporting both `appendSystemPrompt` and `tools` injection (e.g., signed-in **Codex**). **Warn the user: Paseo 0.21.1's built-in `pi` does not support tool injection (listed as `pi (Worker only)` and blocked from saving) and cannot run as a Coding Agent secretary**—click **Use Standalone API** → **Import from PI** instead, or keep `pi` as a delegated worker. Copilot in Paseo 0.21.1 cannot append the secretary prompt and is also limited to Worker use. Custom providers must support both capabilities.
    - **Standalone API**: supports **OpenAI Chat Completions**, **OpenAI Responses**, **Anthropic Messages**, or **Import from PI**—standard auth only, no `!` credential commands, OAuth, or arbitrary headers. Note that an isolated test instance has no daily credentials and needs a test model configured separately to chat.
-3. **Link projects & note limits**: click **Settings** at top right to link projects. Remind the user:
+3. **Check tools**. For Coding Agent setup, follow the readiness message. If host tools are off, point the user to **Settings → this host → Tools & Prompts → Agent Tools → Enable tools**, then **Check again**. If tools are off for the provider alone, the user can explicitly enable them for all sessions using that provider on the selected host. Recommend Codex `auto-review` or Claude `auto` when available and preserve explicit choices.
+4. **Start a conversation**. In the composer, **Project** (`@`) sets the scope and **Task** (`#`) follows up on work. Task rows and status pills open the right-hand panel. One workspace can hold multiple agent sessions. Approve supported read-only requests in chat and open the native session for complex requests.
+5. **Permissions and data**. The user can link more projects under **Settings** at the top right of chat. Explain the following limits.
    - Standalone API defaults to read-only; **Allow editing files** and **Allow shell commands** are toggled in Settings, and Shell is **macOS-only** (`sandbox-exec`, no network, rejects hard links).
-   - Coding Agent uses native permissions with no added OS sandbox; Worktree archiving **archives only the task record** and keeps the worktree/branch; native mobile has no attachments.
+   - Ordinary text reads and searches through native secretary tools require an explicit reference to a linked project or task. Coding Agents use native permissions. Resolve approvals and wait for the current reply before changing models or permissions. Automatic archiving preserves chat history, and Worktree archiving also preserves the worktree and branch.
    - Standalone API keys are stored in **plaintext** in `$PASEO_HOME/plugin-data/paseo-secretary/<id>/state.json` (mode `0600`).
 
 ## Troubleshooting

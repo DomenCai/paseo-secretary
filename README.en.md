@@ -2,9 +2,9 @@
 
 [中文](README.md) | English
 
-A multi-project personal assistant plugin for Paseo (version `0.1.3`, requires Paseo `>= 0.21.1`). Hand off requests, send follow-ups, and review results in one conversation, while opening native Paseo workspaces or agent sessions whenever you want to inspect or take over. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales); your messages, project names, and model replies remain in their original language.
+A multi-project personal assistant plugin for Paseo (unreleased development version `0.2.0`, requires Paseo `>= 0.21.1`). Hand off requests, send follow-ups, and review results in one conversation, while opening native Paseo workspaces or agent sessions whenever you want to inspect or take over. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales); your messages, project names, and model replies remain in their original language.
 
-![Conversation and task updates](docs/images/install-en/05-chat.png)
+![Conversation and task updates in the Chinese interface](docs/images/install/05-chat-v2.png)
 
 ## Documentation
 
@@ -20,15 +20,15 @@ All documents below are included in the release package and can be read directly
 
 ## Installation
 
-For an isolated trial, follow the [illustrated guide](docs/install-guide.en.md). To install Paseo Secretary in your **daily Paseo host**, review the [source](https://github.com/DomenCai/paseo-secretary) first. Plugin code runs on the host with your account permissions. The Git source requires Git and network access.
+For an isolated trial, follow the [illustrated guide](docs/install-guide.en.md). To install Paseo Secretary in your **daily Paseo host**, review the [source](https://github.com/DomenCai/paseo-secretary) first. Plugin code runs on the host with your account permissions. Run these commands from the local source directory containing `paseo-plugin.json`.
 
 ```sh
 paseo daemon config set pluginsEnabled true
-paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.3
+paseo plugin install "$PWD"
 paseo plugin ls paseo-secretary
 ```
 
-For a local install, download the [source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip), unzip it and replace the install command above with `paseo plugin install "$PWD"` from the directory containing `paseo-plugin.json`. No manual `npm install` is needed.
+To install the released `v0.1.3`, use `paseo plugin install git:DomenCai/paseo-secretary --ref v0.1.3` or extract its [source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip) and install from that directory. Paseo supplies the plugin runtime dependencies.
 
 Right after enabling or installing, `plugin ls` may briefly report `disabled` or `failed`; wait a few seconds and re-check. In Paseo Web, verify the host and allow **Paseo Secretary** when prompted.
 
@@ -36,22 +36,24 @@ Right after enabling or installing, `plugin ls` may briefly report `disabled` or
 
 To see multiple hosts together, install the plugin on each one and allow it on the current device. Expand **Plugins** in the phone menu. Chats, project access and credentials stay separate on each host. If host names match, the last four characters of each host ID distinguish them.
 
-1. In the sidebar, choose **New secretary** next to the host that owns the project. Enter a name and select a model. Each host lists its own secretaries. Click a name to open its chat directly.
-2. Open Settings to link existing Paseo projects or add a local project folder (which opens a native workspace in Paseo), and configure descriptions, work preferences, discussion round limit (default `3`), deadlock handling, and auto-archive hours. You can also chat without linked projects.
-3. In the chat view, use `@` to reference linked projects and `#` to reference existing tasks. Web and desktop let you pick or paste files such as images, up to `5` attachments per message, up to `6,000,000` bytes (~6 MB) each, non-empty only; on native mobile the input area adjusts when the keyboard opens. File attachments are not yet available in the native mobile app.
-4. Use the task panel to handle decisions, review results and evidence, and open native workspaces or worker sessions. Setting changes suggested in chat require explicit confirmation and can be undone while the settings revision has not changed. On connection errors, quota issues, or unclear outcomes, the plugin pauses for your review instead of auto-resending or switching models.
+1. Choose **New secretary** next to the host that owns the project. Enter a name, confirm the model, and optionally link projects. Select the secretary by name to return to its ongoing conversation. New conversations include examples you can click to try.
+2. In the composer, use **Project** (`@`) to set the scope and **Task** (`#`) to follow up. The secretary can reply directly or delegate work. Delegated task rows update as work progresses. Web and desktop let you select or paste up to `5` non-empty files per message, up to `6,000,000` bytes each. Attachments are unavailable in native mobile apps.
+3. Select a task row or a **Running**, **Needs attention**, or **Completed** pill at the top to open the task panel on the right. Details show participants, progress, and results. Open the shared workspace or any participant’s session from there. The panel opens full-screen on phones.
+4. Handle permission requests and settings suggestions above the composer. You can **Allow** or **Deny** some read-only requests for the current turn, such as reading a workspace file or querying the secretary's memory. For complex requests such as writes, commands, or plans, choose **Open session to respond**. You can undo an applied settings suggestion while the settings revision is unchanged.
 
 ### Models and permissions
 
 - **Paseo Coding Agent**: runs on a configured host provider and model in the background, preserving native permissions and approvals. The harness must support both appending system prompts (`appendSystemPrompt`) and injecting tools (`tools`), such as a signed-in **Codex** provider. **Paseo 0.21.1's built-in `pi` does not support tool injection (listed as `pi (Worker only)` and blocked from saving) and cannot run as a Coding Agent secretary**; use **Standalone API → Import from PI** for PI-configured models, while `pi` still works as a delegated worker. After `24` idle hours by default (`0` disables), the next real message starts a fresh underlying session. Linking projects does not add an OS sandbox around a native Coding Agent. Copilot in Paseo 0.21.1 cannot append the secretary prompt and is also limited to Worker use. Custom providers must support both capabilities.
+- **Tool readiness and approval modes**. Setup checks the Paseo configuration for the selected Coding Agent. If tools are off on the host, enable them in Paseo under **Settings → this host → Tools & Prompts → Agent Tools → Enable tools** and select **Check again**. When tools are off for the provider alone, explicitly selecting **Enable tools for [provider]** affects all sessions for that provider on the selected host and preserves individual tool exclusions. New sessions recommend Codex `auto-review` or Claude `auto` when the host offers them and respect explicit choices. Resolve approvals and wait for the current reply before changing models or permissions.
+- **Native secretary project reads** require an explicit project or task reference. The secretary tools can read and search ordinary text files within that scope after validating paths and links. Automatic reads exclude hidden paths and common credential files.
 - **Standalone API**: supports **OpenAI Chat Completions**, **OpenAI Responses**, and **Anthropic Messages**. Remote URLs require HTTPS and an API key, with no embedded credentials, query strings, or fragments; loopback addresses (`localhost`, `[::1]`, `127.x.x.x`) allow HTTP and an optional key. You can import explicitly configured models for all three protocols with standard authentication from local PI (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`); `!` credential commands, OAuth, and arbitrary custom headers are not supported.
 - **Standalone API tool permissions**: project file tools default to read-only (≤ 1 MiB per file; symlinks and hard links rejected). **Allow editing files** and **Allow shell commands** are enabled separately on the Settings page. Shell is macOS-only (`/usr/bin/sandbox-exec`), confined to the project directory, network-disabled, capped at 30 seconds and 64 KB output, with a clean environment, and rejects directories containing hard links. Link only trusted projects; the model sees authorized tool output.
 - **Data storage and plaintext keys**: each secretary stores data under `$PASEO_HOME/plugin-data/paseo-secretary/<id>/` (default `$PASEO_HOME` is `~/.paseo`). Directories use mode `0700`; chat history, tasks, settings, and Standalone API keys live in `state.json` with mode **`0600`**. Keys are never sent back to the frontend, but are stored in **plaintext (unencrypted) on disk**. Markdown memory lives in `memory/`, and Coding Agent working directories live in `coding/`.
 
 ### Tasks and workspaces
 
-- Each delegated task maps to a visible workspace where multiple workers, reviews, or discussions can run. Stopping a worker verifies task ownership, active turn, and latest instructions, and requires the host to provide absolute `PASEO_CLI` and `PASEO_HOME` paths. If stopping is not confirmed, inspect the native session directly; stopping does not undo completed actions.
-- Completed or cancelled tasks auto-archive after `72` idle hours by default (`0` disables). Local workspaces are handed to Paseo to archive only after confirming they are idle with no open terminals or unmanaged sessions. Worktree tasks archive only the task record and keep the native workspace, worktree, and branch intact. Continuing a task whose Local workspace was archived preserves history and creates a new workspace.
+- Each delegated task maps to a visible workspace with separate agent sessions for parallel execution, review, or discussion. Stopping a worker verifies task ownership, active turn, and latest instructions, and requires the host to provide absolute `PASEO_CLI` and `PASEO_HOME` paths. If stopping is not confirmed, inspect the native session directly; stopping does not undo completed actions.
+- Completed or cancelled tasks auto-archive after `72` idle hours by default (`0` disables). Chat history remains available. Local workspaces are handed to Paseo to archive only after confirming they are idle with no open terminals or unmanaged sessions. Worktree tasks archive only the task record and keep the native workspace, worktree, and branch intact. Continuing a task whose Local workspace was archived preserves history and creates a new workspace.
 
 ## Local development and testing
 
@@ -117,6 +119,6 @@ Open `http://127.0.0.1:39871`, verify the host, and allow **Paseo Secretary**. B
 
 ### Verification status
 
-- **Verified**: local build, typecheck, and unit tests; macOS isolated daemon, local Qwen3-4B OpenAI-compatible server, PI import, local Codex harness inference, PI worker delivery; Web UI secretary creation/switching, attachments, setting proposal confirmation/undo, error pausing, reload recovery, and compact task panel.
+- **Verified in earlier versions**: local build, typecheck, and unit tests; macOS isolated daemon, local Qwen3-4B OpenAI-compatible server, PI import, local Codex harness inference, PI worker delivery; Web UI secretary creation/switching, attachments, setting proposal confirmation/undo, error pausing, reload recovery, and compact task panel.
 - **Cross-project test** on an isolated daemon with scripted secretary tool calls and two real PI Workers. Restricting one task stopped its active turn. Direct instructions to the other Worker were recorded for review. Neither previous result was delivered as current.
 - **Not yet verified in live environments**: paid cloud models end-to-end, native approval prompts, long-running automatic archiving, and non-macOS hosts.

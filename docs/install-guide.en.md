@@ -2,7 +2,7 @@
 
 This guide walks you through installing **Paseo Secretary** and completing initial setup in about 5–10 minutes. Commands and screenshots are based on macOS. To have a coding agent install it for you, send it the [agent install manual](install-agent.en.md). 中文版：[install-guide.md](install-guide.md)。
 
-> **Note:** Version `0.1.3` is not published to the official Paseo plugin registry yet. Install it from a **local source directory** or an **extracted `.tgz` package directory** you already have. The plugin UI follows Paseo's display language (Chinese for Chinese locales and regional variants, English for all other locales), while your messages, project names, and model replies stay in their original language.
+> This guide covers the unreleased `0.2.0` development version. Install it from the current local source directory. The released `v0.1.3` remains available with an earlier interface. The interface follows the Paseo language. Messages, project names, and model replies stay in their original language.
 
 ## What Paseo Secretary does
 
@@ -32,8 +32,9 @@ If older than `0.21.1`, update Paseo first.
 
 Runtime dependencies are provided by the Paseo host—you **do not** need to run `npm install`.
 
-- **Source directory**: download the [GitHub source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip), extract it and note the folder path.
-- **`.tgz` archive**: extract it into a new folder and open the extracted root (usually `paseo-secretary-pkg/package`):
+- **Try `0.2.0`** from the current local source directory.
+- **Install the released `v0.1.3`** by downloading the [GitHub source archive](https://github.com/DomenCai/paseo-secretary/archive/refs/tags/v0.1.3.zip), extract it and note the folder path.
+- **Existing `v0.1.3` package**. Extract it into a new folder and open the extracted root, usually `paseo-secretary-pkg/package`.
 
   ```sh
   mkdir paseo-secretary-pkg && tar -xzf paseo-secretary-0.1.3.tgz -C paseo-secretary-pkg
@@ -136,7 +137,7 @@ Paseo 0.21.1 shows the default English description for locally installed plugins
 
 In the sidebar, choose **New secretary** next to a host. Each connected host that has the plugin installed and allowed shows its own list. If two hosts share a name, the last four characters of the host ID appear beside it. Selecting a secretary opens its chat on that host. On phones, expand **Plugins** in the menu.
 
-You only need a **Name** (e.g., `Work` or `Personal`) and what it **Runs on** to start; avatar, description, projects, and preferences can be added later in Settings.
+Enter a **Name**, confirm what it **Runs on**, and choose a model. You can link projects during creation or add them in Settings later. The setup screenshots below show `v0.1.3` for reference.
 
 ### Choice 1: Paseo Coding Agent (use Paseo's configured providers)
 
@@ -147,7 +148,12 @@ You only need a **Name** (e.g., `Work` or `Personal`) and what it **Runs on** to
 
 > ⚠️ **About PI:** A native harness running as a secretary must support both `appendSystemPrompt` and `tools` injection. **Paseo 0.21.1's built-in `pi` does not support tool injection—it appears as `pi (Worker only)`, cannot be saved as a native secretary, and offers a "Use Standalone API" button.** To use models configured in PI, switch to **Standalone API** below and click **Import from PI**. `pi` still works as a delegated **Worker**. Copilot in Paseo 0.21.1 cannot append the secretary prompt and is also limited to Worker use. Custom providers must support both capabilities.
 
-After creation, you can also pick a **Mode** and **Thinking level** on the Settings page.
+The setup checks Paseo tools for the selected Coding Agent.
+
+- If tools are off for the host, turn them on under **Settings → this host → Tools & Prompts → Agent Tools → Enable tools**, then select **Check again**.
+- If tools are off for the provider alone, explicitly selecting **Enable tools for [provider]** affects all sessions using that provider on the selected host and preserves individual tool exclusions. If a required tool is blocked, ask the host administrator to check the provider settings.
+
+New sessions recommend Codex `auto-review` or Claude `auto` when the host offers them and respect explicit choices. Open **Advanced settings** or the secretary's Settings page to change the permission mode or thinking level. Resolve approvals and wait for the current reply before changing models or modes.
 
 ### Choice 2: Standalone API (manual or Import from PI)
 
@@ -185,26 +191,23 @@ You can chat without linked projects; link projects when you want the secretary 
 
 ### 1. Chat view and composer
 
-Type your request in the composer at the bottom:
+Select the secretary by name to return to its ongoing conversation. You can select an example to fill the composer or enter your own request. The secretary can reply directly or delegate work. Delegated task rows update as work progresses.
 
-- `@` button or typing `@`: **reference a linked project**.
-- `#` button or typing `#`: **reference an existing task**.
-- Paperclip button: **add attachments**—Web and desktop support up to **5 files** per message, **6 MB** (6,000,000 bytes) each, non-empty only. **Native mobile apps do not support attachments yet.**
-- On desktop / wide Web screens, press `Enter` to send and `Shift + Enter` for a newline; on compact screens, use the send button. Click the stop icon to stop a streaming reply.
+- **Project** (`@`) sets the scope. **Task** (`#`) references existing work.
+- **Attachments** support selecting or pasting up to 5 non-empty files per message on Web and desktop, with a limit of 6,000,000 bytes per file. Native mobile apps lack attachments.
+- Press `Enter` to send and `Shift + Enter` for a newline on desktop and wide Web screens. Use the send button on compact screens. Use the stop icon to stop a streaming reply.
 
-![Chat view and composer](images/install-en/05-chat.png)
+![Chat view and composer with the Chinese interface](images/install/05-chat-v2.png)
 
-> Verification note: tested on macOS with an isolated daemon, a local Qwen3-4B OpenAI-compatible server, PI import, local Codex harness inference, and PI worker delivery. Paid cloud models, native approval prompts, and long-term auto-archiving should be checked in your own setup.
+### 2. Follow up on tasks and approvals
 
-### 2. Task panel
+Select a task row in chat or use the **Running**, **Needs attention**, or **Completed** pills at the top to filter. **All tasks** shows every category. The panel on the right shows results, participants, and execution details. On phones it opens full-screen.
 
-Click **Tasks** at the top right (or the summary bar for **To decide** / **New results**):
+- A delegated task has one workspace with separate sessions for each participant. Open the workspace, enter a participant’s session, or choose **Follow up in chat** from the details.
+- Respond to approvals and settings suggestions above the composer. You can **Allow** or **Deny** some read-only requests in the current turn, such as querying the secretary's memory or reading a workspace file. Choose **Open session to respond** for complex requests such as writes, commands, and plans.
+- Expand the relevant blocks in task details to see original requirements, history, and technical details. **Check status** inspects the current run without resending instructions.
 
-- **To decide**: tasks awaiting your input plus setting change suggestions from the chat. Suggestions require **Apply change** before taking effect, can be rejected with **Decline**, and can be reversed with **Undo change** while settings haven't changed since. (Model and tool permissions can only be changed in Settings.)
-- **New results / In progress / Finished / Archived**: click a task to view **Original request**, **Latest requirements**, **Result**, **Evidence**, **Runs**, and **Progress**.
-- Key actions: **Open workspace**, **Open session**, **Add requirements**, **Continue** / **Redo**, **Check status** (read-only without auto-resend), **Request stop** / **Cancel task**, and **Archive**.
-
-![Task panel and task details](images/install-en/06-tasks.png)
+![Task panel and task details with the Chinese interface](images/install/06-tasks-v2.png)
 
 ---
 
@@ -215,7 +218,7 @@ Click **Tasks** at the top right (or the summary bar for **To decide** / **New r
 | Runs on | Default access | Extra permissions & notes |
 |---|---|---|
 | **Standalone API** | **Read-only** regular text files in linked projects (≤ 1 MiB per file; symlinks and hard links rejected) | Separately enable **Allow editing files** and **Allow shell commands** under **Tool permissions** in Settings |
-| **Paseo Coding Agent** | Inherits the selected native harness's permissions and approvals | Linking a project does **not** add an OS sandbox; when approval is needed, a **Review approval** banner appears at the top of chat |
+| **Paseo Coding Agent** | Inherits the selected native harness's permissions and approvals | Explicitly reference a linked project or task to read and search ordinary text files through secretary tools. Linking a project does not add an OS sandbox |
 
 - **Only link trusted projects**: the model sees authorized tool output.
 - **Standalone API Shell is macOS-only**: runs via `/usr/bin/sandbox-exec`, confined to the project directory, **network disabled**, 30 s timeout, 64 KB output cap, clean environment; scans before launch and **rejects directories containing hard links**. Shell is read-only unless **Allow editing files** is also checked.
@@ -230,6 +233,7 @@ Data lives under `$PASEO_HOME/plugin-data/paseo-secretary/<secretary-id>/` (`~/.
 
 ### 3. Worktree archiving and stopping workers
 
+- Chat history remains available after automatic archiving.
 - **Worktree tasks archive the task only (never clean the worktree)**: Local workspaces are archived through Paseo only when idle with no open terminals or unmanaged sessions. Git Worktree tasks **archive only the task record** and keep the native workspace, worktree, and branch intact.
 - **Stopping does not undo side effects**: stopping a worker requires the host to provide absolute `PASEO_CLI` and `PASEO_HOME` paths. If stopping cannot be confirmed, open the native session directly to inspect and stop it.
 
@@ -240,6 +244,7 @@ Data lives under `$PASEO_HOME/plugin-data/paseo-secretary/<secretary-id>/` (`~/.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Plugins are globally disabled` | Plugins toggle is off on a fresh instance | Enable `pluginsEnabled` in Step 1 |
+| Setup or sending reports that Paseo tools are off | Host or provider settings, or individual tool exclusions | Follow **Agent tools check** and select **Check again** |
 | `plugin ls` briefly shows `disabled` or `failed` | Host is still compiling or reloading the plugin | Wait a few seconds and re-run `plugin ls`; check logs below if it persists |
 | Choosing `pi` as a Coding Agent secretary shows unsupported | Paseo 0.21.1's built-in `pi` does not support tool injection | Pick a supported provider such as Codex, or click **Use Standalone API** → **Import from PI**; `pi` still works as a worker |
 | Rebuilt test instance on the same port shows offline in browser | Browser cached the old host ID | Restart the test instance on a new unused port |
