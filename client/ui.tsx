@@ -2,7 +2,9 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Markdown, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View, type TextInputProps, type ViewStyle } from "react-native";
-import type { Readiness } from "../shared/secretary";
+import { useCall } from "./data";
+import { singleLinePreview } from "./model";
+import { rpc, type Readiness } from "../shared/secretary";
 import { useT } from "./messages";
 import type { Tone } from "./model";
 
@@ -293,6 +295,32 @@ export function Notice({ text, title, tone = "danger", action }: {
 }
 
 // 展示 Coding Agent 工具就绪检查结果；仅给清晰路径指引与重新检测，不自动改宿主或硬编码假深链。
+function EnableProviderTools({ provider, onRecheck }: { provider: string; onRecheck(): void }) {
+  const { t } = useT();
+  const enable = useCall(rpc.enableTools);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function submit() {
+    if (saving) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await enable({ provider });
+      onRecheck();
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <Button size="sm" kind="primary" label={t("readiness.enable", { provider })} busy={saving} onPress={submit} />
+      {failed && <Label tone="danger">{t("readiness.enableFailed")}</Label>}
+    </View>
+  );
+}
+
 export function ReadinessBanner({
   provider, readiness, loading, onRecheck, onUseApi, showReady,
 }: {
@@ -344,6 +372,9 @@ export function ReadinessBanner({
       text={message}
       action={
         <>
+          {readiness.issue === "provider" && !loading && (
+            <EnableProviderTools key={provider} provider={provider} onRecheck={onRecheck} />
+          )}
           <Button size="sm" icon="RefreshCw" label={t("readiness.recheck")} busy={loading} onPress={onRecheck} />
           {readiness.issue === "unsupported" && onUseApi && (
             <Button size="sm" kind="soft" label={t("model.useApi")} onPress={onUseApi} />
@@ -361,14 +392,12 @@ export function ExpandableMarkdown({ text, threshold = 260 }: { text: string; th
   const clean = text.trim();
   const lines = clean.split("\n");
   const isLong = clean.length > threshold || lines.length > 6;
-  const preview = isLong && !expanded
-    ? `${lines.slice(0, 5).join("\n").slice(0, threshold).trimEnd()}…`
-    : clean;
+  const preview = singleLinePreview(lines.filter(line => !/^\s*\|/.test(line)).join(" ") || clean, threshold);
 
   return (
     <View style={{ width: "100%", gap: 6 }}>
       <View style={{ width: "100%" }}>
-        <Markdown>{preview}</Markdown>
+        {isLong && !expanded ? <Label tone="fg" size="base" lines={3}>{preview}</Label> : <Markdown>{clean}</Markdown>}
       </View>
       {isLong && (
         <View style={{ flexDirection: "row" }}>
@@ -415,7 +444,7 @@ export function Input(props: TextInputProps & { label: string }) {
         fontSize: fonts(theme).base,
         backgroundColor: c.surface1,
         borderWidth: 1,
-        borderColor: alpha(c.border, 0.8),
+        borderColor: c.border,
         borderRadius: 10,
         paddingHorizontal: 12,
         paddingVertical: 9,
@@ -587,7 +616,7 @@ export function Select({ label, value, items, onChange, placeholder, loading, er
           paddingHorizontal: 12,
           borderRadius: 10,
           borderWidth: 1,
-          borderColor: error ? c.statusDanger : alpha(c.border, 0.8),
+          borderColor: error ? c.statusDanger : c.border,
           backgroundColor: c.surface1,
         }}
       >

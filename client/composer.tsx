@@ -213,7 +213,7 @@ export function Composer({
 
       <View style={{
         borderWidth: 1,
-        borderColor: alpha(c.border, 0.75),
+        borderColor: c.border,
         borderRadius: 16,
         backgroundColor: c.surface1,
         paddingHorizontal: 12,

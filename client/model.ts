@@ -199,6 +199,13 @@ export interface AgentGroup {
   runs: Execution[];
 }
 
+export function participantName({ provider, model }: Pick<AgentGroup, "provider" | "model">) {
+  if (provider === "codex") return "Codex";
+  if (provider === "claude" || provider === "claude-sub") return "Claude";
+  if (/^(?:[^/]+\/)?gemini-/i.test(model)) return "Gemini";
+  return provider;
+}
+
 // 一个任务可能有多个 Agent 及多轮执行，按 agentId 合并多轮记录。
 export function groupExecutionsByAgent(executions: Execution[]): AgentGroup[] {
   const order: string[] = [];
@@ -214,7 +221,7 @@ export function groupExecutionsByAgent(executions: Execution[]): AgentGroup[] {
   return order.map((agentId) => {
     const runs = [...map.get(agentId)!].sort((a, b) => a.at - b.at);
     const latest = runs[runs.length - 1];
-    const latestOutcome = [...runs].reverse().find((r) => r.outcome?.trim())?.outcome;
+    const latestOutcome = latest.outcome;
     return {
       agentId,
       provider: latest.provider,
@@ -247,7 +254,7 @@ export function projectNames(projectIds: string[], projects: Settings["projects"
 }
 
 export function singleLinePreview(text: string, maxLen = 120): string {
-  const clean = text.replace(/[#>*`_\[\]]+/g, " ").replace(/\s+/g, " ").trim();
+  const clean = text.replace(/[|#>*`\[\]]+/g, " ").replace(/\s+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, maxLen).trimEnd()}…`;
 }

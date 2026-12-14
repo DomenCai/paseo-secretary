@@ -1,6 +1,6 @@
 import type { PluginRpcContract } from "@getpaseo/plugin";
 import { useRpc, useSubscription } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
 import { changes, nativeUnsupported, rpc, type Detail, type Message, type Readiness, type Summary } from "../shared/secretary";
 import { useT } from "./messages";
@@ -119,6 +119,13 @@ export function useDetail(secretaryId: string): DetailState {
     try {
       const next = await get({ secretaryId });
       if (!alive.current || currentGet.current !== get) return;
+      // 已展开历史时保留整个已读窗口，否则收到新消息后第 100 条会在两页之间消失。
+      setOlder(current => {
+        if (!current) return current;
+        if (!next.hasMore) return undefined;
+        if (!next.messages.length || !current.messages.some(m => m.id === next.messages[0].id)) return undefined;
+        return { ...current, messages: mergeMessages(current.messages, next.messages) };
+      });
       setDetail(next);
       setError(undefined);
     } catch (e) {
@@ -136,10 +143,7 @@ export function useDetail(secretaryId: string): DetailState {
     if (id === secretaryId) refresh();
   }, refresh);
 
-  const messages = useMemo(
-    () => mergeMessages(older?.messages, detail?.messages ?? []),
-    [older, detail],
-  );
+  const messages = older?.messages ?? detail?.messages ?? [];
   const hasMore = older ? older.hasMore : detail?.hasMore ?? false;
 
   const loadOlder = useCallback(async () => {
@@ -151,7 +155,7 @@ export function useDetail(secretaryId: string): DetailState {
       const page = await get({ secretaryId, before: first.id });
       if (!alive.current || currentGet.current !== get) return;
       setOlder((current) => ({
-        messages: mergeMessages(page.messages, current?.messages ?? []),
+        messages: mergeMessages(page.messages, current?.messages ?? messages),
         hasMore: page.hasMore,
       }));
     } catch (e) {
@@ -186,6 +190,7 @@ export function useReadiness(provider?: string): ReadinessState {
     }
     let alive = true;
     setLoading(true);
+    setData(undefined);
     check({ provider }).then(
       (res) => {
         if (!alive) return;

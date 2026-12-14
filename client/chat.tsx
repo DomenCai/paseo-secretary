@@ -10,7 +10,7 @@ import { Composer } from "./composer";
 import { useReadiness, type DetailState } from "./data";
 import { useT } from "./messages";
 import {
-  formatTime, groupExecutionsByAgent, isPendingStage, messageTone,
+  formatTime, groupExecutionsByAgent, isPendingStage, messageTone, participantName,
   projectNames, singleLinePreview, stageTone, summarizeAttention, taskStage,
   type TaskFilter,
 } from "./model";
@@ -23,18 +23,8 @@ interface PanelState {
 }
 
 export function Chat({ state, detail }: { state: DetailState; detail: Detail }) {
-  if (detail.agentId) {
-    return <ChatWithLiveAgent state={state} detail={detail} agentId={detail.agentId} />;
-  }
-  return <ChatBody state={state} detail={detail} liveSecretaryWaiting={false} />;
-}
-
-function ChatWithLiveAgent({ state, detail, agentId }: { state: DetailState; detail: Detail; agentId: string }) {
-  const waiting = useAgent(agentId, (a) => a.attentionReason === "permission");
-  return <ChatBody state={state} detail={detail} liveSecretaryWaiting={!!waiting} />;
-}
-
-function ChatBody({ state, detail, liveSecretaryWaiting }: { state: DetailState; detail: Detail; liveSecretaryWaiting: boolean }) {
+  // 原生会话在首次发送后才分配。会话变化时保留输入草稿、滚动位置和面板。
+  const liveSecretaryWaiting = !!useAgent(detail.agentId ?? "", a => a.attentionReason === "permission");
   const { theme, compact, go, navigation } = useEnv();
   const { t } = useT();
   const c = theme.colors;
@@ -127,7 +117,7 @@ function ChatBody({ state, detail, liveSecretaryWaiting }: { state: DetailState;
         paddingVertical: 10,
         gap: 8,
         borderBottomWidth: 1,
-        borderBottomColor: alpha(c.border, 0.55),
+        borderBottomColor: c.border,
         backgroundColor: c.surface0,
       }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -250,7 +240,7 @@ function ChatBody({ state, detail, liveSecretaryWaiting }: { state: DetailState;
           <View style={{
             width: 400,
             borderLeftWidth: 1,
-            borderLeftColor: alpha(c.border, 0.55),
+            borderLeftColor: c.border,
             backgroundColor: c.surface0,
           }}>
             {panelView}
@@ -287,25 +277,10 @@ function buildTimeline(messages: Message[], tasks: Task[]): TimelineItem[] {
   }
 
   const out: TimelineItem[] = [];
-  let pendingTasks: Task[] = [];
-
-  const flushTasks = () => {
-    if (!pendingTasks.length) return;
-    for (const task of pendingTasks) out.push({ kind: "task", task });
-    pendingTasks = [];
-  };
-
   for (const message of visible) {
-    if (message.role === "user") {
-      flushTasks();
-      out.push({ kind: "message", message });
-      const linked = byRequest.get(message.id);
-      if (linked?.length) pendingTasks = [...linked];
-    } else {
-      out.push({ kind: "message", message });
-    }
+    out.push({ kind: "message", message });
+    for (const task of byRequest.get(message.id) ?? []) out.push({ kind: "task", task });
   }
-  flushTasks();
   return out;
 }
 
@@ -372,7 +347,7 @@ function Messages({
           ),
         )}
 
-        {detail.busy && <Draft text={detail.draft} />}
+        {detail.busy && !detail.pendingApproval && <Draft text={detail.draft} />}
       </View>
     </ScrollView>
   );
@@ -467,18 +442,13 @@ function InlineTaskRow({ task, detail, onPress }: { task: Task; detail: Detail; 
   const pending = isPendingStage(stage);
 
   // 提炼最值得用户读的一行动态进度或结果摘要。
-  const runningAgents = agents.filter((a) => a.phase === "running");
-  const uniqueProviders = [...new Set(agents.map((a) => a.provider))];
+  const uniqueProviders = [...new Set(agents.map(participantName))];
   const participantSummary = agents.length > 0
     ? agents.length <= 2 && uniqueProviders.length === agents.length
       ? uniqueProviders.join(" · ")
       : t("chat.participants", { count: agents.length })
     : "";
-  const preview = task.attention
-    || (task.result ? singleLinePreview(task.result, 120) : "")
-    || (runningAgents.length > 0
-      ? runningAgents.map((a) => `${a.provider}/${a.model}`).join(" · ")
-      : task.history.at(-1)?.text ? singleLinePreview(task.history.at(-1)!.text, 120) : "");
+  const preview = pending && !hasApproval && task.attention ? singleLinePreview(task.attention, 120) : "";
 
   return (
     <Pressable

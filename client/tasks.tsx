@@ -7,10 +7,10 @@ import { useT } from "./messages";
 import {
   describeChanges, errorText, formatTime, groupExecutionsByAgent,
   isPendingStage, isRunningStage, phaseTone, projectNames, roleLabel,
-  singleLinePreview, stageTone, summarizeAttention, taskStage,
+  participantName, singleLinePreview, stageTone, summarizeAttention, taskStage,
   type AgentGroup, type TaskFilter,
 } from "./model";
-import { alpha, Badge, Button, Card, Collapsible, ExpandableMarkdown, fonts, Input, Label, Notice, toneColor, useEnv } from "./ui";
+import { Badge, Button, Card, Collapsible, ExpandableMarkdown, fonts, Input, Label, Notice, toneColor, useEnv } from "./ui";
 
 function useAction<T extends unknown[]>(run: (...args: T) => Promise<unknown>) {
   const [busy, setBusy] = useState<string>();
@@ -297,7 +297,7 @@ function TaskListView({
         paddingVertical: 12,
         gap: 8,
         borderBottomWidth: 1,
-        borderBottomColor: alpha(c.border, 0.55),
+        borderBottomColor: c.border,
       }}>
         <View style={{ flex: 1 }}>
           <Label tone="fg" size="lg" bold>{t("panel.title")}</Label>
@@ -427,9 +427,8 @@ function TaskListRow({
   const color = toneColor(theme, tone);
   const pNames = projectNames(task.projectIds, detail.secretary.projects, t("common.otherProject"));
   const agents = groupExecutionsByAgent(task.executions);
-  const summaryText = task.attention
-    || (task.result ? singleLinePreview(task.result, 110) : "")
-    || (task.history.at(-1)?.text ? singleLinePreview(task.history.at(-1)!.text, 110) : "");
+  const summaryText = isPendingStage(stage) ? task.attention
+    : task.result ? singleLinePreview(task.result, 110) : "";
 
   return (
     <Pressable
@@ -534,7 +533,7 @@ function TaskDetailView({
         paddingVertical: 10,
         gap: 6,
         borderBottomWidth: 1,
-        borderBottomColor: alpha(c.border, 0.55),
+        borderBottomColor: c.border,
       }}>
         <Button kind="ghost" size="sm" icon="ArrowLeft" label={t("common.back")} onPress={onBack} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -564,7 +563,7 @@ function TaskDetailView({
         ))}
 
         {/* 异常或待决定提醒 */}
-        {task.attention && <Notice tone={stage === "failed" ? "danger" : "warning"} text={task.attention} />}
+        {isPendingStage(stage) && !taskApprovals.length && task.attention && <Notice tone={stage === "failed" ? "danger" : "warning"} text={task.attention} />}
 
         {/* 核心操作：补充回主输入框 + 停止 / 核对 */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -626,7 +625,7 @@ function TaskDetailView({
             <Label tone="fg" size="sm" bold>{t("task.result")}</Label>
             <ExpandableMarkdown text={task.result} threshold={280} />
             {human.length > 0 && (
-              <View style={{ gap: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: alpha(c.border, 0.45) }}>
+              <View style={{ gap: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.border }}>
                 <Label size="xs" bold>{t("task.evidence")}</Label>
                 {human.map((e, i) => <Label key={i} tone="fg" size="sm">{`· ${e}`}</Label>)}
               </View>
@@ -681,7 +680,7 @@ function TaskDetailView({
         )}
 
         {/* 4. 低频操作与信息：已结束重做、需求、进展记录、原始记录全部默认收起 */}
-        <View style={{ gap: 10, paddingTop: 6, borderTopWidth: 1, borderTopColor: alpha(c.border, 0.45) }}>
+        <View style={{ gap: 10, paddingTop: 6, borderTopWidth: 1, borderTopColor: c.border }}>
           {ended && (
             <Collapsible title={t("task.moreActions")} initiallyOpen={false}>
               <Card style={{ gap: 10 }}>
@@ -758,12 +757,13 @@ function AgentGroupCard({ agent, taskVersion }: { agent: AgentGroup; taskVersion
     <Card style={{ gap: 8, padding: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <View style={{ flex: 1, minWidth: 120 }}>
-          <Label tone="fg" size="base" bold lines={1}>{`${roleLabel(agent.role, t)} · ${agent.provider}/${agent.model}`}</Label>
+          <Label tone="fg" size="base" bold lines={1}>{participantName(agent)} · {roleLabel(agent.role, t)}</Label>
         </View>
         {agent.phase && <Badge label={t(`executionPhase.${agent.phase}`)} tone={phaseTone[agent.phase]} />}
       </View>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <Label size="xs">{agent.model}</Label>
         <Label size="xs">{formatTime(agent.latestAt, locale)}</Label>
         {agent.rounds > 1 && <Label size="xs" medium>{t("task.agentTurns", { count: agent.rounds })}</Label>}
         <Label size="xs" tone={stale ? "warning" : "muted"}>
@@ -779,7 +779,7 @@ function AgentGroupCard({ agent, taskVersion }: { agent: AgentGroup; taskVersion
       ) : null}
 
       {agent.runs.length > 1 && (
-        <View style={{ paddingTop: 4, borderTopWidth: 1, borderTopColor: alpha(c.border, 0.4) }}>
+        <View style={{ paddingTop: 4, borderTopWidth: 1, borderTopColor: c.border }}>
           <Collapsible title={t("task.turnHistory")} count={agent.runs.length} initiallyOpen={false}>
             <View style={{ gap: 8 }}>
               {[...agent.runs].reverse().map((run, idx) => (

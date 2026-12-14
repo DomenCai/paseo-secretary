@@ -67,6 +67,8 @@ export function SettingsView({ detail }: { detail: Detail }) {
     setResult({});
   };
 
+  const catalog = useCodingCatalog(form.model, model => patch({ model }));
+
   async function submit() {
     if (invalid || outdated || lock.current) return;
     lock.current = true;
@@ -131,6 +133,7 @@ export function SettingsView({ detail }: { detail: Detail }) {
       <Group title={t("settings.model")}>
         <ModelEditor
           full
+          catalog={catalog}
           value={form.model}
           onChange={(model: Model) => patch({ model })}
           keys={keys}

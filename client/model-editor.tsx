@@ -108,9 +108,9 @@ export function useCodingCatalog(
     if (!isCoding || provider) return;
     const list = providers.data;
     if (!list) return;
-    autoPickedInitial.current = true;
     const first = list.find((p) => !nativeUnsupported.has(p.id));
     if (!first) return;
+    autoPickedInitial.current = true;
     autoApplyFor.current = first.id;
     onChangeRef.current({ kind: "coding", provider: first.id, model: "" });
   }, [options?.autoSelectDefault, isCoding, provider, providers.data]);
@@ -144,7 +144,7 @@ export function useCodingCatalog(
 }
 
 export function ModelEditor({
-  value, onChange, keys, setKeys, savedKey, full, autoSelectDefault, catalog,
+  value, onChange, keys, setKeys, savedKey, full, catalog,
 }: {
   value: Model;
   onChange(model: Model): void;
@@ -152,12 +152,9 @@ export function ModelEditor({
   setKeys(keys: KeyState): void;
   savedKey?: SavedKey;
   full?: boolean;
-  autoSelectDefault?: boolean;
-  catalog?: CodingCatalog;
+  catalog: CodingCatalog;
 }) {
   const { t } = useT();
-  const internalCatalog = useCodingCatalog(value, onChange, { autoSelectDefault: catalog ? false : autoSelectDefault });
-  const activeCatalog = catalog ?? internalCatalog;
   const other = useRef<Record<Model["kind"], Model>>({ coding: emptyCoding, api: emptyApi });
   other.current[value.kind] = value;
 
@@ -182,7 +179,7 @@ export function ModelEditor({
         <CodingFields
           value={value}
           onChange={onChange}
-          catalog={activeCatalog}
+          catalog={catalog}
           full={full}
           onUseApi={() => onChange(other.current.api)}
         />
@@ -225,6 +222,11 @@ function CodingFields({
           onChange={selectProvider}
         />
       </Field>
+      {providers.data && !providers.data.some(p => !nativeUnsupported.has(p.id)) && (
+        <Notice tone="warning" text={t("model.setupProvider")} action={
+          <Button size="sm" label={t("common.refresh")} onPress={providers.retry} />
+        } />
+      )}
       {validProvider && (
         <Field label={t("model.model")} error={models.error && t("model.loadFailed", { message: models.error })}>
           <Select
@@ -243,7 +245,8 @@ function CodingFields({
           />
         </Field>
       )}
-      {models.error && <Button size="sm" kind="ghost" label={t("model.reloadModels")} onPress={models.retry} />}
+      {validProvider && !models.error && models.data?.models.length === 0 && <Label tone="warning">{t("model.noModels")}</Label>}
+      {(models.error || models.data?.models.length === 0) && <Button size="sm" kind="ghost" label={t("model.reloadModels")} onPress={models.retry} />}
       {validProvider && (
         <ReadinessBanner
           provider={value.provider}

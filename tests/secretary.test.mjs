@@ -1365,3 +1365,22 @@ test("提供商单独禁用工具时只在用户点击后发出启用请求，�
   await act(async () => view.unmount());
   await c.stop();
 });
+
+test("加载历史后实时消息推进，分页交界处的对话不消失", async () => {
+  const c = contribute();
+  const be = backend();
+  const message = i => ({ id: String(i), at: now + i, role: "user", text: "历史消息-" + i });
+  let tail = [3, 4, 5];
+  be.handlers.detail = ({ before }) => detailA({
+    messages: (before ? [1, 2] : tail).map(message), hasMore: !before, tasks: [], proposals: [],
+  });
+  const view = await mount(be, h(c.screen.Component, screenProps({ id: "a" }).props));
+  await press(view, "加载更早的消息");
+  tail = [4, 5, 6];
+  await act(async () => be.emit("a"));
+  await flush();
+  for (let i = 1; i <= 6; i++) assert.ok(output(view).includes(message(i).text));
+  assert.ok(!has(view, "加载更早的消息"));
+  await act(async () => view.unmount());
+  await c.stop();
+});
