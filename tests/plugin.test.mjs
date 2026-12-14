@@ -26,6 +26,7 @@ function start(t) {
   t.after(() => dispose());
   const paseo = { projects: { list: async () => ({ projects: [] }) } };
   return {
+    paseo,
     async call(method, input) {
       const contract = rpc[method];
       const output = await handlers.get(contract.name)(contract.input.parse(input), { paseo });
@@ -156,4 +157,32 @@ test("继续任务按请求语言生成默认指令，已存错误按查看时�
   assert.doesNotMatch(en.messages.at(-1).text, /\p{Script=Han}/u);
   assert.match(zh.messages.at(-1).text, /本轮已暂停/);
   assert.match(en.messages.at(-1).text, /429/);
+});
+
+test("工具关闭时发前拦截且不保存失败消息，启用只改指定提供商并保留其他限制", async t => {
+  testHome(t);
+  const { call, paseo } = start(t);
+  const codex = { provider: "codex" };
+  const config = { providers: { codex: { paseoTools: { enabled: false, disabledTools: ["memory_search"] } } } };
+  const writes = [];
+  paseo.config = {
+    get: async () => ({ config }),
+    async patch(input) {
+      writes.push(input);
+      Object.assign(config.providers.codex.paseoTools, input.providers.codex.paseoTools);
+      return { config };
+    },
+  };
+  const { id } = await call("save", { settings: { ...settings, model: { kind: "coding", ...codex, model: "test" } } });
+  assert.deepEqual(await call("readiness", codex), { issue: "provider" });
+  const input = { secretaryId: id, requestId: "draft", text: "查看进度", projectIds: [], attachments: [] };
+  await assert.rejects(call("send", input), /Paseo tools are off/);
+  assert.equal((await call("detail", { secretaryId: id })).messages.length, 0);
+  await assert.rejects(call("enableTools", { provider: "other" }));
+  assert.deepEqual(writes, []);
+  await call("enableTools", codex);
+  assert.deepEqual(writes, [{ providers: { codex: { paseoTools: { enabled: true } } } }]);
+  assert.deepEqual(await call("readiness", codex), { issue: "disabled", tools: ["memory_search"] });
+  await assert.rejects(call("enableTools", codex));
+  assert.equal(writes.length, 1);
 });

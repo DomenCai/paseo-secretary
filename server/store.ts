@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { codingModel, rpc, settings, task, type Settings } from "../shared/secretary.ts";
 import { validateApi } from "./api.ts";
+import { publicTask, taskStage } from "./progress.ts";
 import type { Modules, State, StoredTask } from "./contracts.ts";
 
 // 持久化格式保留调度器的私有字段，启动时校验后才参与任务恢复。
@@ -66,7 +67,10 @@ function recover(state: State) {
     });
   }
   for (const task of state.tasks) {
-    if (!active(task) && task.delivery !== "sending") continue;
+    // 重启后内存里的跟进队列已丢失，保留回报供人查看，不能仍显示正在核对。
+    if (!active(task) && task.delivery !== "sending" &&
+        !(task.status === "waiting" && ["running", "reviewing"].includes(taskStage(task)))) continue;
+    task.chatPausedVersion = task.version;
     if (task.delivery === "sending") task.delivery = "unknown";
     task.status = "waiting";
     task.attention = "服务已重启，请核对执行现场后决定是否继续。";
@@ -159,13 +163,16 @@ export const createStore: Modules["createStore"] = (root, changed) => {
   }
 
   return {
-    list: () => Array.from(states.values(), ({ state: { secretary, tasks, proposals } }) => ({
-      id: secretary.id, name: secretary.name, avatar: secretary.avatar, revision: secretary.revision,
-      attention: tasks.filter(t => t.attention || t.status === "waiting" || t.status === "failed").length
-        + proposals.filter(p => p.state === "pending").length,
-      running: tasks.filter(active).length,
-      unread: tasks.filter(t => t.unread).length,
-    })),
+    list: () => Array.from(states.values(), ({ state: { secretary, tasks, proposals, session } }) => {
+      const stages = tasks.filter(t => !t.archivedAt).map(taskStage);
+      return {
+        id: secretary.id, name: secretary.name, avatar: secretary.avatar, revision: secretary.revision,
+        attention: stages.filter(s => s === "decision" || s === "approval" || s === "failed").length
+          + proposals.filter(p => p.state === "pending").length + Number(!!session?.pendingApproval),
+        running: stages.filter(s => s === "running" || s === "reviewing").length,
+        unread: tasks.filter(t => t.unread && !t.archivedAt).length,
+      };
+    }),
     get: id => snapshot(current(id).state),
     apiKey: id => current(id).apiKey,
     dir(id) {
@@ -193,6 +200,9 @@ export const createStore: Modules["createStore"] = (root, changed) => {
         mkdirSync(dir, { mode: 0o700 });
         mkdirSync(join(dir, "memory"), { mode: 0o700 });
       } else if (!isDeepStrictEqual(previous.state.secretary.model, secretary.model)) {
+        if (state.session?.pendingApproval || state.messages.some(m => m.state === "running" || m.state === "queued")) {
+          throw new Error("请先处理待审批请求或等待当前回复结束，再切换模型或权限。");
+        }
         delete state.session;
       }
       persist(state, config.apiKey);
@@ -232,13 +242,15 @@ export const createStore: Modules["createStore"] = (root, changed) => {
       });
     },
     detail(id, before) {
-      const { secretary, messages, tasks, proposals, session } = current(id).state;
+      const { secretary, tasks, proposals, session, messages: history } = current(id).state;
+      // 调度事件仅供内部跟进，不能占用对话页或将模型指令下发到界面。
+      const messages = history.filter(m => m.role !== "event");
       const end = before === undefined ? messages.length : messages.findIndex(m => m.id === before);
       if (end < 0) throw new Error("未找到分页指定的消息。");
       const start = Math.max(0, end - 100);
       // RPC schema 只保留公开字段，过滤任务调度信息和建议的撤销记录。
       return rpc.detail.output.parse({
-        secretary, messages: messages.slice(start, end), tasks, proposals,
+        secretary, messages: messages.slice(start, end), tasks: tasks.map(publicTask), proposals,
         busy: false, agentId: session?.agentId, pendingApproval: session?.pendingApproval, hasMore: start > 0,
       });
     },

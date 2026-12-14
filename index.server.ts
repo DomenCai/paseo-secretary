@@ -15,6 +15,8 @@ import { createStore } from "./server/store.ts";
 import { createTasks } from "./server/tasks.ts";
 import { createTools } from "./server/tools.ts";
 import { readMemoryIndex } from "./server/tools-files.ts";
+import { listApprovals, respond } from "./server/approvals.ts";
+import { assertReady, readiness } from "./server/readiness.ts";
 
 // 不能把客户端提交的路径当作项目授权。目录变更需要用户重新选择。
 async function verifyProjects(paseo: Paseo, projects: Settings["projects"]) {
@@ -81,10 +83,27 @@ export default function contribute(server: PluginServerContext) {
     start(paseo);
     return store.list();
   });
-  handle(rpc.detail, ({ secretaryId, before, locale }, { paseo }) => {
+  handle(rpc.detail, async ({ secretaryId, before, locale }, { paseo }) => {
     start(paseo);
     const detail = { ...store.detail(secretaryId, before), ...chat.live(secretaryId) };
+    if (!before && (detail.pendingApproval || detail.tasks.some(t => t.stage === "approval"))) {
+      detail.approvals = await listApprovals(paseo, store.get(secretaryId), store.dir(secretaryId), locale);
+    }
     return localizeDetail(detail, () => store.get(secretaryId).tasks, locale);
+  });
+  handle(rpc.approve, async (input, { paseo }) => {
+    await respond(paseo, store, input);
+    changed(input.secretaryId);
+    return { ok: true } as const;
+  });
+  handle(rpc.readiness, ({ provider }, { paseo }) => readiness(paseo, provider));
+  // 只接受已单独关闭的提供商。总开关、MCP 与工具黑名单始终由宿主管理。
+  handle(rpc.enableTools, async ({ provider }, { paseo }) => {
+    if ((await readiness(paseo, provider)).issue !== "provider") {
+      throw new Error("工具设置已变化，请重新检测。");
+    }
+    await paseo.config.patch({ providers: { [provider]: { paseoTools: { enabled: true } } } });
+    return { ok: true } as const;
   });
   handle(rpc.projects, (_, { paseo }) => catalog.projects(paseo));
   handle(rpc.addProject, ({ path }, { paseo }) => catalog.addProject(paseo, path));
@@ -113,6 +132,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.send, async (input, { paseo }) => {
     start(paseo);
     if (input.requestId.startsWith("continue:")) throw new Error("请求 ID 使用了保留前缀");
+    const { model } = store.get(input.secretaryId).secretary;
+    if (model.kind === "coding") await assertReady(paseo, model.provider);
     await chat.send(paseo, input);
     return { ok: true } as const;
   });

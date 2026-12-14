@@ -247,3 +247,39 @@ test("手工更新后不可撤销过期的设置建议，密钥保持原作用�
   assert.equal(restarted.get(id).secretary.preferences, "v3");
   assert.equal(restarted.apiKey(id), "test-only");
 });
+
+test("长期对话不返回调度词，等待秘书核对不计为待决定；重启后需要人工恢复", t => {
+  const { store, open } = fixture(t);
+  const { id } = store.save({ settings });
+  store.update(id, s => {
+    s.messages.push({ role: "user", at: 1, id: "u", text: "检查进度" });
+    for (let i = 0; i < 110; i++) s.messages.push({ role: "event", taskId: task.id, at: i + 2, id: "e" + i, text: "task_delegate" });
+    s.tasks.push({ ...task, status: "waiting", attention: "已收到回报，等待秘书核对",
+      tracking: { ...task.tracking, calls: ["u"] } });
+  });
+  const detail = store.detail(id);
+  assert.equal(detail.hasMore, false);
+  assert.equal(detail.messages.length, 1);
+  assert.equal(detail.tasks[0].requestId, "u");
+  assert.equal(store.list()[0].attention, 0);
+  assert.equal(store.list()[0].running, 1);
+  assert.equal(open().detail(id).tasks[0].stage, "decision");
+});
+
+test("切换模型不丢失未完成的审批或已有对话", t => {
+  const { store } = fixture(t);
+  const { id, revision } = store.save({ settings });
+  store.update(id, s => {
+    s.session = { agentId: "hidden", at: 1, model: settings.model, pendingApproval: true };
+    s.messages.push({ id: "u", at: 1, role: "user", text: "查看进度", state: "running" });
+  });
+  const change = () => store.save({ id, revision, settings: { ...settings, model: { ...settings.model, mode: "auto-review" } } });
+  assert.throws(change, /审批/);
+  assert.equal(store.list()[0].attention, 1);
+  assert.equal(store.detail(id).agentId, "hidden");
+  store.update(id, s => { s.session.pendingApproval = false; });
+  assert.throws(change, /回复/);
+  store.update(id, s => { s.messages[0].state = "sent"; });
+  change();
+  assert.equal(store.detail(id).messages[0].text, "查看进度");
+});

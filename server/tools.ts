@@ -4,7 +4,7 @@ import { settings, type Secretary, type Settings } from "../shared/secretary.ts"
 import { requestsReadOnly, type Modules, type State, type Tool } from "./contracts.ts";
 import { catalog } from "./host.ts";
 import { history, historyInput } from "./tools-history.ts";
-import { create, edit, memoryRoot, projectRoot, read, removeMemory, search } from "./tools-files.ts";
+import { create, edit, memoryRoot, ordinaryPath, projectRoot, read, removeMemory, search } from "./tools-files.ts";
 import { checkLinks, shell } from "./tools-shell.ts";
 
 function tool<T extends z.ZodObject>(name: string, description: string, input: T,
@@ -124,7 +124,13 @@ export const createTools: Modules["createTools"] = (store, paseo, input) => {
   ];
 
   const { model } = initial.secretary;
-  if (model.kind !== "api") return tools;
+  const coding = model.kind === "coding";
+  function checkPath(path?: string) {
+    if (!coding) return;
+    if (!projectIds.length && !target) throw new Error("请先选择本次要读取的项目。");
+    if (path && !ordinaryPath(path)) throw new Error("自动读取仅支持普通项目文件。");
+  }
+
 
   function scope(state: State, projectId: string, permission: "read" | "write" | "shell") {
     requireScope(projectId);
@@ -133,10 +139,11 @@ export const createTools: Modules["createTools"] = (store, paseo, input) => {
     const project = projects.find(p => p.id === projectId);
     if (!project || (latest && !latest.projectIds.includes(projectId))) throw new Error("项目不在本次授权范围内");
     if (revision !== initial.secretary.revision || latest?.version !== target?.version) throw new Error("设置或任务已变更");
-    if (model.kind !== "api" || (permission !== "read" && (!model[permission] || readOnly || latest?.readOnly))) {
+    if (model.kind !== initial.secretary.model.kind || (permission !== "read" &&
+        (model.kind !== "api" || !model[permission] || readOnly || latest?.readOnly))) {
       throw new Error("未授权该操作");
     }
-    return { path: project.path, write: model.write };
+    return { path: project.path, write: model.kind === "api" && model.write };
   }
   // 宿主查询可能挂起。执行前重新核对最新版本和授权，同步交给文件操作。
   async function withProject(projectId: string, signal: AbortSignal, permission: "read" | "write" | "shell",
@@ -153,12 +160,17 @@ export const createTools: Modules["createTools"] = (store, paseo, input) => {
   tools.push(
     tool("project_search", "列出项目文件；传 query 搜索正文。prefix 可限定子目录，跳过 .git 和 node_modules。", z.strictObject({
       projectId, query: query.optional(), prefix: path.optional(),
-    }), ({ projectId, query, prefix }, signal) =>
-      withProject(projectId, signal, "read", root => search(root, false, query, prefix))),
+    }), ({ projectId, query, prefix }, signal) => {
+      checkPath(prefix);
+      return withProject(projectId, signal, "read", root => search(root, false, query, prefix, coding));
+    }),
     tool("project_read", "按相对路径读取项目文本，有 nextOffset 时可续读。", z.strictObject({ projectId, path, offset }),
-      ({ projectId, path, offset }, signal) =>
-        withProject(projectId, signal, "read", root => read(root, path, false, offset))),
+      ({ projectId, path, offset }, signal) => {
+        checkPath(path);
+        return withProject(projectId, signal, "read", root => read(root, path, false, offset));
+      }),
   );
+  if (coding) return tools;
   if (model.write && !readOnly) tools.push(
     tool("project_create", "创建项目文本文件，不覆盖已有文件。", z.strictObject({ projectId, path, content }),
       ({ projectId, path, content }, signal) =>

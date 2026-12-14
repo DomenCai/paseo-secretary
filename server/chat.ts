@@ -45,6 +45,13 @@ function overlaps(a: Job, b: Job) {
 function mark(state: State, job: Job, status: Message["state"]) {
   const message = state.messages.find(m => m.id === job.input.requestId)!;
   message.state = status;
+  // 已停止或仅收到文本而未完成交付时，回报仍可读，但不再显示“正在核对”。
+  if (!job.origin || job.handled || (status !== "sent" && status !== "stopped")) return;
+  const task = state.tasks.find(t => t.id === job.input.taskId);
+  if (!task || stale(job, task)) return;
+  task.chatPausedVersion = task.version;
+  task.attention = "秘书尚未确认交付，请查看回复后决定是否继续。";
+  task.unread = true;
 }
 
 function stale(job: Job, task?: StoredTask) {
@@ -169,6 +176,7 @@ export const createChat: Modules["createChat"] = ({
           if ((t.id === input.taskId && t.version === job.version && intent !== "query") ||
               dispatched.get(t.id) === t.version) {
             t.chatPausedVersion = t.version;
+            if (!t.tracking?.blocked && t.status === "waiting") t.attention = undefined;
             t.attention ??= "秘书跟进失败，请核对后决定是否继续。";
             t.unread = true;
           }

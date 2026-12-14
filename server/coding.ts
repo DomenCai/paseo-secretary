@@ -117,14 +117,14 @@ export const createCoding: Modules["createCoding"] = (server, store) => {
     }
     const caps = request.capabilities;
     if (!caps.appendSystemPrompt) {
-      throw new Error("当前 Harness 无法追加秘书角色。请选择其他模型提供商或改用独立 API。");
+      throw new Error("当前模型提供商无法添加秘书指令。请选择其他模型提供商或改用独立 API。");
     }
     if (!caps.tools) {
-      throw new Error("当前 Harness 无法加载秘书工具。请检查秘书所在主机和模型提供商的 Paseo 工具设置。");
+      throw new Error("当前模型提供商无法加载秘书工具。请检查秘书所在主机和模型提供商的 Paseo 工具设置。");
     }
     const disabled = turn.tools.filter(t => caps.disabledTools.includes(t.name)).map(t => t.name);
     if (disabled.length) {
-      throw new Error("当前 Harness 禁用了秘书工具（" + disabled.join("、") + "）。请检查模型提供商的工具设置。");
+      throw new Error("模型提供商禁用了秘书工具（" + disabled.join("、") + "）。请检查模型提供商的工具设置。");
     }
     const tools = turn.tools.map(tool => bind(id, owner, tool));
     installed.add(id);

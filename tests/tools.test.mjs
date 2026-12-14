@@ -102,7 +102,7 @@ test("拒绝根目录链接及包含秘书数据的项目", async t => {
   }
 });
 
-test("API 工具校验本轮范围与最新权限，原生模式只提供通用工具", async t => {
+test("API 工具校验本轮范围与最新权限，原生模式仅可读取明确引用的普通项目文件", async t => {
   const { build, model, secretary } = fixture(t);
   const tools = build();
   const args = { projectId: "first", path: "test/file.txt" };
@@ -119,7 +119,16 @@ test("API 工具校验本轮范围与最新权限，原生模式只提供通用�
   await assert.rejects(tools.project_create({ ...args, path: "new", content: "bad" }));
   secretary.model = { kind: "coding", provider: "native", model: "m" };
   await assert.rejects(tools.project_read(args));
-  assert.equal(build().project_read, undefined);
+  await assert.rejects(build().project_read(args), /请先选择/);
+  const native = build(["first"]);
+  assert.equal((await native.project_read(args)).content, "done");
+  assert.equal(native.project_create, undefined);
+  assert.equal(native.project_shell, undefined);
+  for (const path of [".env", "test/credentials.json", "test/key.pem", ".git/config"]) {
+    await assert.rejects(native.project_read({ ...args, path }), /普通项目文件/);
+  }
+  await assert.rejects(native.project_search({ projectId: "first", prefix: ".git" }));
+  await assert.rejects(native.project_read({ ...args, projectId: "other" }));
   assert.ok(build().memory_list);
 });
 

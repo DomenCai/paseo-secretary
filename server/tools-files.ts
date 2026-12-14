@@ -114,7 +114,13 @@ export function removeMemory(root: string, path: string) {
 }
 
 // 限制单轮目录遍历、读取量和返回内容，避免在大项目里长时间占用宿主。
-export function search(root: string, memory: boolean, query?: string, prefix?: string) {
+// 自动读取只覆盖普通项目文件，隐藏目录、依赖、常见凭据文件留给原生审批。
+export function ordinaryPath(path: string) {
+  return path.split("/").every(part =>
+    !/^(?:\.|node_modules$|id_(?:rsa|ed25519|ecdsa)$|(?:credentials|secrets?)(?:\.|$))|\.(?:pem|key|p12|pfx|jks)$/i.test(part));
+}
+
+export function search(root: string, memory: boolean, query?: string, prefix?: string, ordinaryOnly = false) {
   const result = { files: [] as string[], matches: [] as { path: string; line: number; text: string }[],
     truncated: false, skipped: 0 };
   const needle = query?.toLowerCase();
@@ -125,6 +131,7 @@ export function search(root: string, memory: boolean, query?: string, prefix?: s
     try {
       for (let entry; (entry = dir.readSync());) {
         if (--remaining < 0) { result.truncated = true; break; }
+        if (ordinaryOnly && !ordinaryPath(entry.name)) continue;
         const path = join(dir.path, entry.name);
         if (entry.isDirectory()) {
           if (memory || ![".git", "node_modules"].includes(entry.name)) dirs.push(path);

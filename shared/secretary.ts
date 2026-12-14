@@ -88,6 +88,7 @@ const piModel = apiModel.extend({ provider: id, label: z.string() });
 
 export const rpc = {
   readiness: defineRpc({ name: "secretary.readiness", input: empty.extend({ provider: id }), output: readiness }),
+  enableTools: defineRpc({ name: "secretary.tools.enable", input: empty.extend({ provider: id }), output: ok }),
   approve: defineRpc({ name: "secretary.approve", input: owner.extend({
     agentId: id, requestId: id, taskId: id.optional(), decision: z.enum(["allow", "deny"]),
   }), output: ok }),

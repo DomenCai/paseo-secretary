@@ -178,7 +178,7 @@ test("不支持角色或秘书工具时拒绝发送，模型变化后不自动�
   const f = fixture(t);
   for (const overrides of [{ tools: false }, { appendSystemPrompt: false }, { disabledTools: ["lookup"] }]) {
     f.caps = { ...caps, ...overrides };
-    await assert.rejects(f.run(), /Harness/);
+    await assert.rejects(f.run(), /模型提供商/);
   }
   assert.equal(f.sends.length, 0);
   f.caps = caps;

@@ -387,3 +387,18 @@ test("模型历史不带已解绑项目的消息或其任务回报，原记录�
   turns[0].resolve("ok");
   await tick();
 });
+
+test("核对回报时停止或只回复文字，保留回报并交给用户决定", async () => {
+  for (const stop of [true, false]) {
+    const { chat, states, turns } = fixture();
+    const task = states.get("a").tasks[0];
+    chat.followUp({}, "a", task.id, "执行完成");
+    await tick();
+    if (stop) chat.stop("a");
+    turns[0].resolve("还需要考虑其他因素");
+    await tick();
+    assert.equal(task.chatPausedVersion, task.version);
+    assert.match(task.attention, /尚未确认交付/);
+    assert.equal(task.executions[0].outcome, "done");
+  }
+});

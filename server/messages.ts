@@ -1,6 +1,23 @@
 // 服务端用户可见文案的中英文映射。
 // 键为代码中现有中文原文模板，动态值统一使用从 0 开始的数字占位符 {{0}}、{{1}}…
 export const translations: Record<string, string> = {
+  "请先处理待审批请求或等待当前回复结束，再切换模型或权限。": "Resolve pending approvals or wait for this reply before changing models or permissions.",
+  "秘书尚未确认交付，请查看回复后决定是否继续。": "Delivery is unconfirmed. Review the reply before continuing.",
+  "工具设置已变化，请重新检测。": "Tool settings changed. Check again.",
+  "待审批请求已变化，请刷新后再操作。": "This request has changed. Refresh before responding.",
+  "此请求需要在原生会话中处理。": "Open the original session to respond to this request.",
+  "未确认审批结果，请在原生会话核对。": "The response is unconfirmed. Check the original session.",
+  "请先选择本次要读取的项目。": "Choose the project you want to read first.",
+  "自动读取仅支持普通项目文件。": "Automatic reads are limited to ordinary project files.",
+  "请在 Paseo 设置中选择秘书所在主机，打开「工具与提示词 → 代理工具 → 启用工具」，然后重新发送。": "In Paseo Settings, select the secretary’s host, turn on Tools & prompts → Agent tools → Enable tools, then send again.",
+  "此模型提供商已单独关闭 Paseo 工具。请检查秘书所在主机的提供商配置，启用后重新发送。": "Paseo tools are off for this provider. Enable them on the secretary’s host and send again.",
+  "秘书所在主机的 MCP 服务已关闭。请启用 MCP 服务后重新发送。": "MCP is off on this host. Enable MCP and send again.",
+  "提供商配置禁用了秘书所需的工具（{{0}}）。请启用后重新发送。": "The provider has disabled required tools ({{0}}). Enable them and send again.",
+  "此运行环境无法作为 Paseo 秘书。请选择其他模型提供商或改用独立 API。": "Choose a compatible provider or use the standalone API.",
+  "当前模型提供商无法添加秘书指令。请选择其他模型提供商或改用独立 API。": "This provider cannot load secretary instructions. Choose another provider or the standalone API.",
+  "当前模型提供商无法加载秘书工具。请检查秘书所在主机和模型提供商的 Paseo 工具设置。": "Cannot load secretary tools. Check Paseo tool settings on the host and provider.",
+  "模型提供商禁用了秘书工具（{{0}}）。请检查模型提供商的工具设置。": "Required tools are disabled ({{0}}). Check provider tool settings.",
+
   // 入口与共享校验（index.server.ts / shared/secretary.ts）
   "请输入消息或添加附件": "Enter a message or add an attachment",
   "项目已变更，请重新选择": "Project has changed; please select it again",
